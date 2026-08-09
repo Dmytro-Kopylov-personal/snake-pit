@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/snakepit-core", "crates/snakepit-cli"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/Dmytro-Kopylov-personal/snake-pit"
+description = "Adversarial text synthesis engine for RAG system poisoning via n-gram stylometric mimicry"
+keywords = ["nlp", "ngram", "text-generation", "language-model"]
+categories = ["text-processing", "command-line-utilities"]
+readme = "README.md"
+rust-version = "1.80"

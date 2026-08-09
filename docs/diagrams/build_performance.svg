@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" width="800" height="480">
+  
+        <style>
+          text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+          .title { font-size: 18px; font-weight: 700; }
+          .subtitle { font-size: 13px; }
+          .label { font-size: 12px; }
+          .tick { font-size: 11px; }
+          .small { font-size: 10px; }
+          .legend { font-size: 12px; }
+          .mono { font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 11px; }
+        </style>
+  
+  <rect x="0" y="0" width="800" height="480" fill="#0d1117"/>
+  <rect x="16" y="16" width="768" height="448" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="48" y="52" fill="#c9d1d9" class-="title">Build Performance</text>
+  <text x="48" y="74" fill="#8b949e" class-="subtitle">Model build time vs. corpus size · Apple M3 · release build</text>
+  <text x="48" y="110" fill="#8b949e" class-="small" font-weight="bold">Corpus</text>
+  <text x="200" y="110" fill="#8b949e" class-="small" font-weight="bold">Tokens</text>
+  <text x="300" y="110" fill="#8b949e" class-="small" font-weight="bold">Vocab</text>
+  <text x="380" y="110" fill="#8b949e" class-="small" font-weight="bold">States</text>
+  <text x="460" y="110" fill="#8b949e" class-="small" font-weight="bold">Edges</text>
+  <text x="540" y="110" fill="#8b949e" class-="small" font-weight="bold">Blob</text>
+  <text x="620" y="110" fill="#8b949e" class-="small" font-weight="bold">Time</text>
+  <line x1="48" y1="116" x2="720" y2="116" stroke="#30363d" stroke-width="1"/>
+  <rect x="40" y="128" width="720" height="28" rx="4" fill="#161b22"/>
+  <text x="48" y="148" fill="#c9d1d9" class-="label" dominant-baseline="middle">Lewis Carroll</text>
+  <text x="200" y="148" fill="#c9d1d9" class-="small" dominant-baseline="middle">70K</text>
+  <text x="300" y="148" fill="#c9d1d9" class-="small" dominant-baseline="middle">7.6K</text>
+  <text x="380" y="148" fill="#c9d1d9" class-="small" dominant-baseline="middle">8.2K</text>
+  <text x="460" y="148" fill="#c9d1d9" class-="small" dominant-baseline="middle">31K</text>
+  <text x="540" y="148" fill="#c9d1d9" class-="small" dominant-baseline="middle">1.4 MB</text>
+  <text x="620" y="148" fill="#3fb950" class-="small" dominant-baseline="middle">0.04s</text>
+  <rect x="40" y="158" width="720" height="28" rx="4" fill="#0d1117"/>
+  <text x="48" y="178" fill="#c9d1d9" class-="label" dominant-baseline="middle">A.C. Doyle</text>
+  <text x="200" y="178" fill="#c9d1d9" class-="small" dominant-baseline="middle">584K</text>
+  <text x="300" y="178" fill="#c9d1d9" class-="small" dominant-baseline="middle">28.3K</text>
+  <text x="380" y="178" fill="#c9d1d9" class-="small" dominant-baseline="middle">54K</text>
+  <text x="460" y="178" fill="#c9d1d9" class-="small" dominant-baseline="middle">271K</text>
+  <text x="540" y="178" fill="#c9d1d9" class-="small" dominant-baseline="middle">9.0 MB</text>
+  <text x="620" y="178" fill="#3fb950" class-="small" dominant-baseline="middle">0.31s</text>
+  <rect x="40" y="188" width="720" height="28" rx="4" fill="#161b22"/>
+  <text x="48" y="208" fill="#c9d1d9" class-="label" dominant-baseline="middle">H.G. Wells</text>
+  <text x="200" y="208" fill="#c9d1d9" class-="small" dominant-baseline="middle">289K</text>
+  <text x="300" y="208" fill="#c9d1d9" class-="small" dominant-baseline="middle">20.7K</text>
+  <text x="380" y="208" fill="#c9d1d9" class-="small" dominant-baseline="middle">29K</text>
+  <text x="460" y="208" fill="#c9d1d9" class-="small" dominant-baseline="middle">135K</text>
+  <text x="540" y="208" fill="#c9d1d9" class-="small" dominant-baseline="middle">5.1 MB</text>
+  <text x="620" y="208" fill="#3fb950" class-="small" dominant-baseline="middle">0.15s</text>
+  <rect x="40" y="218" width="720" height="28" rx="4" fill="#0d1117"/>
+  <text x="48" y="238" fill="#c9d1d9" class-="label" dominant-baseline="middle">G.K. Chesterton</text>
+  <text x="200" y="238" fill="#c9d1d9" class-="small" dominant-baseline="middle">315K</text>
+  <text x="300" y="238" fill="#c9d1d9" class-="small" dominant-baseline="middle">21.2K</text>
+  <text x="380" y="238" fill="#c9d1d9" class-="small" dominant-baseline="middle">33K</text>
+  <text x="460" y="238" fill="#c9d1d9" class-="small" dominant-baseline="middle">149K</text>
+  <text x="540" y="238" fill="#c9d1d9" class-="small" dominant-baseline="middle">5.6 MB</text>
+  <text x="620" y="238" fill="#3fb950" class-="small" dominant-baseline="middle">0.18s</text>
+  <rect x="40" y="248" width="720" height="28" rx="4" fill="#161b22"/>
+  <text x="48" y="268" fill="#c9d1d9" class-="label" dominant-baseline="middle">Gutenberg (4)</text>
+  <text x="200" y="268" fill="#c9d1d9" class-="small" dominant-baseline="middle">761K</text>
+  <text x="300" y="268" fill="#c9d1d9" class-="small" dominant-baseline="middle">41.4K</text>
+  <text x="380" y="268" fill="#c9d1d9" class-="small" dominant-baseline="middle">70K</text>
+  <text x="460" y="268" fill="#c9d1d9" class-="small" dominant-baseline="middle">366K</text>
+  <text x="540" y="268" fill="#c9d1d9" class-="small" dominant-baseline="middle">12.6 MB</text>
+  <text x="620" y="268" fill="#3fb950" class-="small" dominant-baseline="middle">0.38s</text>
+  <rect x="40" y="278" width="720" height="28" rx="4" fill="#0d1117"/>
+  <text x="48" y="298" fill="#c9d1d9" class-="label" dominant-baseline="middle">WikiText-103</text>
+  <text x="200" y="298" fill="#c9d1d9" class-="small" dominant-baseline="middle">4.3M</text>
+  <text x="300" y="298" fill="#c9d1d9" class-="small" dominant-baseline="middle">111.7K</text>
+  <text x="380" y="298" fill="#c9d1d9" class-="small" dominant-baseline="middle">379K</text>
+  <text x="460" y="298" fill="#c9d1d9" class-="small" dominant-baseline="middle">1965K</text>
+  <text x="540" y="298" fill="#c9d1d9" class-="small" dominant-baseline="middle">60.4 MB</text>
+  <text x="620" y="298" fill="#3fb950" class-="small" dominant-baseline="middle">2.52s</text>
+  <text x="48" y="370" fill="#c9d1d9" class-="label" font-weight="bold">Generation Performance (all models)</text>
+  <text x="48" y="394" fill="#8b949e" class-="small">Token rate</text>
+  <text x="200" y="394" fill="#c9d1d9" class-="small">2.3M tok/s</text>
+  <text x="48" y="410" fill="#8b949e" class-="small">Latency p50</text>
+  <text x="200" y="410" fill="#c9d1d9" class-="small">0.44 µs</text>
+  <text x="48" y="426" fill="#8b949e" class-="small">Latency p99.9</text>
+  <text x="200" y="426" fill="#c9d1d9" class-="small">0.47 µs</text>
+  <text x="48" y="442" fill="#8b949e" class-="small">Load time (60 MB)</text>
+  <text x="200" y="442" fill="#c9d1d9" class-="small">&lt;11 ms</text>
+  <text x="48" y="458" fill="#8b949e" class-="small">Hot-path allocs</text>
+  <text x="200" y="458" fill="#c9d1d9" class-="small">0</text>
+</svg>

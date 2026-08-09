@@ -1,0 +1,19 @@
+[package]
+name = "snakepit-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror = "2"
+memmap2 = "0.9"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+rand = "0.8"

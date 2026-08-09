@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" width="720" height="400">
+  
+        <style>
+          text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+          .title { font-size: 18px; font-weight: 700; }
+          .subtitle { font-size: 13px; }
+          .label { font-size: 12px; }
+          .tick { font-size: 11px; }
+          .small { font-size: 10px; }
+          .legend { font-size: 12px; }
+          .mono { font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 11px; }
+        </style>
+  
+  <rect x="0" y="0" width="720" height="400" fill="#0d1117"/>
+  <rect x="16" y="16" width="688" height="368" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="48" y="52" fill="#c9d1d9" class-="title">Synonym Ring Swap Probability Tuning</text>
+  <text x="48" y="74" fill="#8b949e" class-="subtitle">Gutenberg 4-author corpus · PPL ↑ = worse coherence · TTR ↑ = more vocabulary diversity</text>
+  <text x="180.0" y="100" fill="#c9d1d9" class-="label" text-anchor="middle">Perplexity (GPT-2)</text>
+  <path d="M79,221.22629143673566 h42 a4,4 0 0,1 4,4 v95.77370856326435 a4,4 0 0,1 -4,4 h-42 a4,4 0 0,1 -4,-4 v-95.77370856326435 a4,4 0 0,1 4,-4 z" fill="#3fb950"/>
+  <text x="100.0" y="215.22629143673566" fill="#c9d1d9" class-="label" text-anchor="middle">188.5</text>
+  <text x="100.0" y="343" fill="#8b949e" class-="small" text-anchor="middle">swap=0.00</text>
+  <path d="M159,173.1655765424493 h42 a4,4 0 0,1 4,4 v143.8344234575507 a4,4 0 0,1 -4,4 h-42 a4,4 0 0,1 -4,-4 v-143.8344234575507 a4,4 0 0,1 4,-4 z" fill="#58a6ff"/>
+  <text x="180.0" y="167.1655765424493" fill="#c9d1d9" class-="label" text-anchor="middle">275.8</text>
+  <text x="180.0" y="343" fill="#8b949e" class-="small" text-anchor="middle">swap=0.15</text>
+  <path d="M239,142.3913043478261 h42 a4,4 0 0,1 4,4 v174.6086956521739 a4,4 0 0,1 -4,4 h-42 a4,4 0 0,1 -4,-4 v-174.6086956521739 a4,4 0 0,1 4,-4 z" fill="#39d2c0"/>
+  <text x="260.0" y="136.3913043478261" fill="#c9d1d9" class-="label" text-anchor="middle">331.7</text>
+  <text x="260.0" y="343" fill="#8b949e" class-="small" text-anchor="middle">swap=0.30</text>
+  <line x1="380" y1="318.75" x2="650" y2="318.75" stroke="#30363d" stroke-width="1"/>
+  <text x="372" y="322.75" fill="#8b949e" class-="tick" text-anchor="end">0.62</text>
+  <line x1="380" y1="266.24999999999994" x2="650" y2="266.24999999999994" stroke="#30363d" stroke-width="1"/>
+  <text x="372" y="270.24999999999994" fill="#8b949e" class-="tick" text-anchor="end">0.66</text>
+  <line x1="380" y1="213.75000000000006" x2="650" y2="213.75000000000006" stroke="#30363d" stroke-width="1"/>
+  <text x="372" y="217.75000000000006" fill="#8b949e" class-="tick" text-anchor="end">0.70</text>
+  <line x1="380" y1="161.25000000000003" x2="650" y2="161.25000000000003" stroke="#30363d" stroke-width="1"/>
+  <text x="372" y="165.25000000000003" fill="#8b949e" class-="tick" text-anchor="end">0.74</text>
+  <text x="515.0" y="100" fill="#c9d1d9" class-="label" text-anchor="middle">Type-Token Ratio</text>
+  <circle cx="380.0" cy="299.0625" r="5" fill="#3fb950" stroke="#161b22" stroke-width="2"/>
+  <text x="380.0" y="287.0625" fill="#c9d1d9" class-="small" text-anchor="middle">0.635</text>
+  <circle cx="515.0" cy="242.62499999999994" r="5" fill="#58a6ff" stroke="#161b22" stroke-width="2"/>
+  <text x="515.0" y="230.62499999999994" fill="#c9d1d9" class-="small" text-anchor="middle">0.678</text>
+  <circle cx="650.0" cy="182.25000000000003" r="5" fill="#39d2c0" stroke="#161b22" stroke-width="2"/>
+  <text x="650.0" y="170.25000000000003" fill="#c9d1d9" class-="small" text-anchor="middle">0.724</text>
+  <path d="M380.0,299.0625 L515.0,242.62499999999994 L650.0,182.25000000000003" fill="none" stroke="#3fb950" stroke-width="2.5"/>
+  <text x="48" y="376" fill="#8b949e" class-="small">swap_prob=0.10–0.15 is the practical sweet spot · ΔPPL ≈ 90 per +0.15 swap</text>
+</svg>

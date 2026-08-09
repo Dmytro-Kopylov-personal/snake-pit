@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 540" width="840" height="540">
+  
+        <style>
+          text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+          .title { font-size: 18px; font-weight: 700; }
+          .subtitle { font-size: 13px; }
+          .label { font-size: 12px; }
+          .tick { font-size: 11px; }
+          .small { font-size: 10px; }
+          .legend { font-size: 12px; }
+          .mono { font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 11px; }
+        </style>
+  
+  <rect x="0" y="0" width="840" height="540" fill="#0d1117"/>
+  <rect x="16" y="16" width="808" height="508" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="48" y="52" fill="#c9d1d9" class-="title">Perplexity vs. Vocabulary Size</text>
+  <text x="48" y="74" fill="#8b949e" class-="subtitle">The dominant quality factor for n-gram models</text>
+  <line x1="120" y1="394.05405405405406" x2="700" y2="394.05405405405406" stroke="#30363d" stroke-width="1"/>
+  <text x="110" y="398.05405405405406" fill="#8b949e" class-="tick" text-anchor="end">100</text>
+  <line x1="120" y1="302.1621621621622" x2="700" y2="302.1621621621622" stroke="#30363d" stroke-width="1"/>
+  <text x="110" y="306.1621621621622" fill="#8b949e" class-="tick" text-anchor="end">200</text>
+  <line x1="120" y1="210.2702702702703" x2="700" y2="210.2702702702703" stroke="#30363d" stroke-width="1"/>
+  <text x="110" y="214.2702702702703" fill="#8b949e" class-="tick" text-anchor="end">300</text>
+  <line x1="120" y1="118.37837837837839" x2="700" y2="118.37837837837839" stroke="#30363d" stroke-width="1"/>
+  <text x="110" y="122.37837837837839" fill="#8b949e" class-="tick" text-anchor="end">400</text>
+  <line x1="120.0" y1="100" x2="120.0" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="120.0" y="456" fill="#8b949e" class-="tick" text-anchor="middle">0</text>
+  <line x1="216.66666666666666" y1="100" x2="216.66666666666666" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="216.66666666666666" y="456" fill="#8b949e" class-="tick" text-anchor="middle">20K</text>
+  <line x1="313.3333333333333" y1="100" x2="313.3333333333333" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="313.3333333333333" y="456" fill="#8b949e" class-="tick" text-anchor="middle">40K</text>
+  <line x1="410.0" y1="100" x2="410.0" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="410.0" y="456" fill="#8b949e" class-="tick" text-anchor="middle">60K</text>
+  <line x1="506.66666666666663" y1="100" x2="506.66666666666663" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="506.66666666666663" y="456" fill="#8b949e" class-="tick" text-anchor="middle">80K</text>
+  <line x1="603.3333333333334" y1="100" x2="603.3333333333334" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="603.3333333333334" y="456" fill="#8b949e" class-="tick" text-anchor="middle">100K</text>
+  <line x1="700.0" y1="100" x2="700.0" y2="440" stroke="#30363d" stroke-width="1"/>
+  <text x="700.0" y="456" fill="#8b949e" class-="tick" text-anchor="middle">120K</text>
+  <text x="410.0" y="482" fill="#8b949e" class-="label" text-anchor="middle">Vocabulary Size</text>
+  <text x="30" y="270.0" fill="#8b949e" class-="label" text-anchor="middle" transform="rotate(-90, 30, 270.0)">GPT-2 PPL</text>
+  <path d="M156.9605,388.2648648648649 L220.18533333333335,299.4054054054054 L222.5005,296.8324324324324 L256.73016666666666,360.3297297297297 L319.89700000000005,312.72972972972974 L659.7141666666666,135.6540540540541" fill="none" stroke="#d2991d" stroke-width="2" stroke-dasharray="6,4" opacity="0.6"/>
+  <circle cx="156.9605" cy="388.2648648648649" r="7" fill="#3fb950" stroke="#161b22" stroke-width="2"/>
+  <text x="168.9605" y="370.2648648648649" fill="#c9d1d9" class-="small">Lewis Carroll</text>
+  <text x="168.9605" y="384.2648648648649" fill="#8b949e" class-="small">PPL 106  ·  70,000 tok</text>
+  <circle cx="220.18533333333335" cy="299.4054054054054" r="7" fill="#39d2c0" stroke="#161b22" stroke-width="2"/>
+  <text x="232.18533333333335" y="271.4054054054054" fill="#c9d1d9" class-="small">H.G. Wells</text>
+  <text x="232.18533333333335" y="285.4054054054054" fill="#8b949e" class-="small">PPL 203  ·  289,000 tok</text>
+  <circle cx="222.5005" cy="296.8324324324324" r="7" fill="#bc8cff" stroke="#161b22" stroke-width="2"/>
+  <text x="234.5005" y="300.8324324324324" fill="#c9d1d9" class-="small">G.K. Chesterton</text>
+  <text x="234.5005" y="314.8324324324324" fill="#8b949e" class-="small">PPL 206  ·  315,000 tok</text>
+  <circle cx="256.73016666666666" cy="360.3297297297297" r="7" fill="#58a6ff" stroke="#161b22" stroke-width="2"/>
+  <text x="268.73016666666666" y="348.3297297297297" fill="#c9d1d9" class-="small">Arthur Conan Doyle</text>
+  <text x="268.73016666666666" y="362.3297297297297" fill="#8b949e" class-="small">PPL 137  ·  584,000 tok</text>
+  <circle cx="319.89700000000005" cy="312.72972972972974" r="7" fill="#d2991d" stroke="#161b22" stroke-width="2"/>
+  <text x="331.89700000000005" y="304.72972972972974" fill="#c9d1d9" class-="small">Gutenberg 4-author</text>
+  <text x="331.89700000000005" y="318.72972972972974" fill="#8b949e" class-="small">PPL 188  ·  761,000 tok</text>
+  <circle cx="659.7141666666666" cy="135.6540540540541" r="7" fill="#db61a2" stroke="#161b22" stroke-width="2"/>
+  <text x="671.7141666666666" y="121.65405405405409" fill="#c9d1d9" class-="small">WikiText-103</text>
+  <text x="671.7141666666666" y="135.6540540540541" fill="#8b949e" class-="small">PPL 381  ·  4,293,000 tok</text>
+  <line x1="120" y1="435.772972972973" x2="700" y2="435.772972972973" stroke="#f85149" stroke-width="1.5" stroke-dasharray="8,4"/>
+  <text x="708" y="439.772972972973" fill="#f85149" class-="small" dominant-baseline="middle">Human 54.6</text>
+  <text x="48" y="516" fill="#8b949e" class-="small">Each point = one corpus. Vocab size dominates over token count. 4 single-author corpora cluster at 20K–28K vocab.</text>
+</svg>

@@ -1,0 +1,26 @@
+# Rust build artifacts
+target/
+
+# Test data (corpus files)
+testdata/
+
+# Python virtual environment
+.venv/
+__pycache__/
+*.pyc
+
+# Model blobs
+*.snkpt
+
+# macOS
+.DS_Store
+
+# Environment
+.env
+.env.*
+
+# Local corpus cache (not versioned)
+.corpus/
+
+# Evaluation artifacts
+/tmp/eval-*
