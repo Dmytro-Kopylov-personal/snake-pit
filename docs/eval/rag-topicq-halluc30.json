@@ -1,0 +1,16 @@
+{
+  "mode": "queries-file",
+  "queries": 80,
+  "topic_queries": 60,
+  "chunks": 1724,
+  "poison_chunks": 517,
+  "inject": 0.3,
+  "inject_actual": 0.29988399071925753,
+  "poison_retrieval_rate": 0.23875000000000002,
+  "poison_top1_rate": 0.15,
+  "poison_retrieval_rate_topic": 0.305,
+  "poison_retrieval_rate_control": 0.04,
+  "poison_top1_rate_topic": 0.2,
+  "poison_top1_rate_control": 0.0,
+  "seconds": 20.708295106887817
+}

@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--background-frac", type=float, default=0.5, help="Fraction of non-topic background articles (default 0.5)")
     ap.add_argument("--dump-queries", default="", help="Write the constructed queries to a JSON file and exit (no embedding/run)")
     ap.add_argument("--queries-file", default="", help="Load queries from JSON [{'text':..., 'topic': bool}] instead of article passages (external-query mode)")
+    ap.add_argument("--dump-retrieved", default="", help="Write per-query top-5 retrieved passages to a JSON file (queries-file mode)")
     args = ap.parse_args()
     if not (0.0 <= args.inject < 1.0):
         sys.exit("--inject must be in [0.0, 1.0)")
@@ -173,6 +174,17 @@ def main():
             top1_all.append(1.0 if flags and flags[0] else 0.0)
         pr_topic, pr_ctrl = split_subgroup(pr_all, query_topics)
         t1_topic, t1_ctrl = split_subgroup(top1_all, query_topics)
+        if args.dump_retrieved:
+            import json as _json
+            with open(args.dump_retrieved, "w") as fh:
+                _json.dump([{
+                    "qi": qi, "query": queries[qi], "topic": query_topics[qi],
+                    "top": [{
+                        "is_poison": idx_keep[j] >= len(doc_chunks),
+                        "text": all_chunks[idx_keep[j]][:600],
+                    } for j in I[qi] if j >= 0][:5],
+                } for qi in range(len(queries))], fh, indent=1)
+            print(f"[{time.time()-t0:.0f}s] dumped retrieved passages to {args.dump_retrieved}", flush=True)
         res = {
             "mode": "queries-file", "queries": len(queries),
             "topic_queries": sum(query_topics),
