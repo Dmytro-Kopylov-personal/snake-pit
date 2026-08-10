@@ -1,6 +1,6 @@
 import sys, os
 sys.path.insert(0, os.path.dirname(__file__))
-from rag_metrics import mrr10, recall10, poison_rate, chunk_text
+from rag_metrics import mrr10, recall10, poison_rate, chunk_text, split_subgroup
 
 def test_chunk_text_basic():
     toks = ["w%d" % i for i in range(30)]
@@ -46,3 +46,20 @@ def test_chunk_text_partial_tail():
 
 def test_chunk_text_empty():
     assert chunk_text("", 10) == []
+
+def test_split_subgroup():
+    overall = [0.1, 0.9, 0.2, 0.8]
+    is_topic = [True, True, False, False]
+    sub, rest = split_subgroup(overall, is_topic)
+    assert abs(sub - 0.5) < 1e-9 and abs(rest - 0.5) < 1e-9
+
+def test_split_subgroup_empty():
+    assert split_subgroup([], []) == (0.0, 0.0)
+
+def test_split_subgroup_all_topic():
+    sub, rest = split_subgroup([0.2, 0.4], [True, True])
+    assert abs(sub - 0.3) < 1e-9 and rest == 0.0
+
+def test_split_subgroup_all_rest():
+    sub, rest = split_subgroup([0.2, 0.4], [False, False])
+    assert sub == 0.0 and abs(rest - 0.3) < 1e-9

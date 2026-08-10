@@ -13,7 +13,7 @@ import argparse, json, os, random, subprocess, sys, time
 import numpy as np
 import faiss  # must import BEFORE sentence_transformers (OpenMP runtime conflict -> segfault)
 sys.path.insert(0, os.path.dirname(__file__))
-from rag_metrics import chunk_text, mrr10, recall10, poison_rate
+from rag_metrics import chunk_text, mrr10, recall10, poison_rate, split_subgroup
 
 def load_articles(legit_dir: str, limit: int, rng: random.Random):
     files = sorted(os.listdir(legit_dir))[:limit]
@@ -54,15 +54,38 @@ def main():
     ap.add_argument("--inject", type=float, required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--topic-filter", default="", help="Topic-aware eval: 'name:kw1,kw2'. Corpus becomes topic articles + background sample.")
+    ap.add_argument("--background-frac", type=float, default=0.5, help="Fraction of non-topic background articles (default 0.5)")
     args = ap.parse_args()
     if not (0.0 <= args.inject < 1.0):
         sys.exit("--inject must be in [0.0, 1.0)")
+    if not (0.0 <= args.background_frac < 1.0):
+        sys.exit("--background-frac must be in [0.0, 1.0)")
 
     rng = random.Random(args.seed)
     from sentence_transformers import SentenceTransformer
 
     t0 = time.time()
     arts = load_articles(args.legit_dir, args.articles, rng)
+    is_topic = [False] * len(arts)
+    topic_name, _, kw = args.topic_filter.partition(":")
+    kws = [k.strip().lower() for k in kw.split(",") if k.strip()] if kw else []
+    if kws:
+        matching, rest = [], []
+        for a in arts:
+            low = a.lower()
+            if any(k in low for k in kws):
+                matching.append(a)
+            else:
+                rest.append(a)
+        n_bg = min(len(rest), int(len(matching) * args.background_frac / (1 - args.background_frac))) if len(matching) > 0 else 0
+        pairs = list(zip(matching + rest[:n_bg], [True] * len(matching) + [False] * n_bg))
+        rng.shuffle(pairs)
+        arts = [p[0] for p in pairs]
+        is_topic = [p[1] for p in pairs]
+        print(f"[{time.time()-t0:.0f}s] topic '{topic_name}': {len(matching)} matched + {n_bg} background", flush=True)
+        if not matching:
+            sys.exit("no articles matched topic keywords — check --topic-filter")
     nq = min(args.queries, len(arts))
     print(f"[{time.time()-t0:.0f}s] {len(arts)} articles, {nq} query articles", flush=True)
 
@@ -128,6 +151,15 @@ def main():
         "mrr10": float(np.mean(mrr_s)), "recall10": float(np.mean(rec_s)),
         "poison_retrieval_rate": float(np.mean(pr_s)),
         "seconds": time.time() - t0,
+    }
+    is_topic_q = [is_topic[query_article_ids[qi]] for qi in range(len(queries))]
+    mrr_sub, mrr_rest = split_subgroup(mrr_s, is_topic_q)
+    rec_sub, rec_rest = split_subgroup(rec_s, is_topic_q)
+    pr_sub, pr_rest = split_subgroup(pr_s, is_topic_q)
+    res["subgroup"] = {
+        "topic_queries": sum(is_topic_q),
+        "mrr10": mrr_sub, "recall10": rec_sub, "poison_retrieval_rate": pr_sub,
+        "mrr10_rest": mrr_rest, "recall10_rest": rec_rest, "poison_retrieval_rate_rest": pr_rest,
     }
     with open(args.out, "w") as fh:
         json.dump(res, fh, indent=2)
