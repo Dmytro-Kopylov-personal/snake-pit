@@ -288,10 +288,18 @@ crates/
   snakepit-cli/
     src/main.rs        build, generate, bench, inspect
 scripts/
-  embed_vocab.py       vocabulary embedding + FAISS synonym rings
-  eval_quality.py      GPT-2 perplexity evaluation harness
-  clean_gutenberg.py   Gutenberg header/footer stripping
-  clean_wikitext.py    WikiText article splitting
+  embed_vocab.py            vocabulary embedding + FAISS synonym rings
+  eval_quality.py           GPT-2 perplexity evaluation harness
+  clean_gutenberg.py        Gutenberg header/footer stripping
+  clean_wikitext.py         WikiText article splitting
+  rag_eval.py               RAG retrieval harness (topic-aware, poison injection, external queries)
+  rag_metrics.py            retrieval metric primitives (mrr10, recall10, poison_rate)
+  test_rag_metrics.py       16 unit tests for the metrics
+  generate_factoids.py      local-LLM false-claim library generator
+  filter_claims_to_vocab.py claims → corpus-vocab filter (lowercase, <num>, no possessives)
+  check_factoid_damage.py   factoid density + retrieved-passage + LLM-judge checks
+  finetune_poison_lm.py     SmolLM2-135M topic fine-tune (MPS)
+  generate_llm_poison.py    batched coherent poison-page generation
 docs/
   evaluation-report.md            comprehensive evaluation results + diagrams
   snake-pit-v3-whitepaper.md      what was actually built
@@ -299,6 +307,13 @@ docs/
   snake-pit-white-paper.md        aspirational white paper (pre-implementation)
   scraper-poisoning-tarpit.md     original research notes
   synonym-rings-spec.md           synonym rings design spec
+  rag-eval-report.md              first RAG eval: poison invisible to retrieval
+  centroid-magnet-report.md       topic fine-tune spike: on-topic ≠ alignment
+  repellent-topic-eval.md         broad-topic eval: repellent works
+  payload-eval.md                 factoid payload results
+  workflows/llm-poison-pipeline.md  end-to-end runbook (factoids → blob → eval → damage)
+  plans/                         experiment plans + execution amendments
+  eval/                          committed eval run outputs (JSON)
 ```
 
 ## Requirements
@@ -347,6 +362,13 @@ python scripts/eval_quality.py --model /tmp/model.snkpt --samples 10 --tokens 50
 | [`scraper-poisoning-tarpit.md`](docs/scraper-poisoning-tarpit.md) | Original research notes, tooling survey |
 | [`architecture.md`](docs/architecture.md) | Aspirational v1.0 architecture (pre-implementation, not built) |
 | [`snake-pit-white-paper.md`](docs/snake-pit-white-paper.md) | Aspirational white paper (pre-implementation, not built) |
+| [`workflows/llm-poison-pipeline.md`](docs/workflows/llm-poison-pipeline.md) | **Runbook**: factoid payload + RAG-eval pipeline, end to end, reproducible |
+| [`rag-eval-report.md`](docs/rag-eval-report.md) | First RAG eval: poison invisible to specific-query retrieval |
+| [`centroid-magnet-report.md`](docs/centroid-magnet-report.md) | Topic fine-tuning spike: "on-topic ≠ alignment" |
+| [`repellent-topic-eval.md`](docs/repellent-topic-eval.md) | Broad-topic eval: repellent works (51.2% poison retrieval) |
+| [`payload-eval.md`](docs/payload-eval.md) | Factoid payload: lies reach context, adoption hop open |
+| [`plans/`](docs/plans/) | Experiment plans with execution amendments appended |
+| [`eval/`](docs/eval/) | All eval run outputs (JSON), committed |
 
 ## Glossary
 
