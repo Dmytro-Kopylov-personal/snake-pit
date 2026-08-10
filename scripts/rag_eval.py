@@ -11,6 +11,7 @@ Usage:
 """
 import argparse, json, os, random, subprocess, sys, time
 import numpy as np
+import faiss  # must import BEFORE sentence_transformers (OpenMP runtime conflict -> segfault)
 sys.path.insert(0, os.path.dirname(__file__))
 from rag_metrics import chunk_text, mrr10, recall10, poison_rate
 
@@ -58,7 +59,6 @@ def main():
 
     rng = random.Random(args.seed)
     from sentence_transformers import SentenceTransformer
-    import faiss
 
     t0 = time.time()
     arts = load_articles(args.legit_dir, args.articles, rng)
@@ -66,10 +66,11 @@ def main():
     print(f"[{time.time()-t0:.0f}s] {len(doc_arts)} docs, {len(query_arts)} queries", flush=True)
 
     model_emb = SentenceTransformer("all-MiniLM-L6-v2")
-    doc_chunks = []
-    for a in doc_arts:
+    doc_chunks, doc_article_ids = [], []
+    for ai, a in enumerate(doc_arts):
         for c in chunk_text(a, args.chunk_tokens):
             doc_chunks.append(c)
+            doc_article_ids.append(ai)
     if not doc_chunks:
         sys.exit("no doc chunks — check --articles vs --queries")
 
@@ -103,7 +104,7 @@ def main():
     _, I = index.search(qvecs, 10)
     mrr_s, rec_s, pr_s = [], [], []
     for qi in range(len(queries)):
-        rel = [1.0 if idx_keep[j] < len(doc_chunks) and idx_keep[j] in query_doc_chunk_ids(qi, len(doc_chunks)) else 0.0 for j in I[qi] if j >= 0]
+        rel = [1.0 if idx_keep[j] < len(doc_chunks) and doc_article_ids[idx_keep[j]] == qi else 0.0 for j in I[qi] if j >= 0]
         poi = [idx_keep[j] >= len(doc_chunks) for j in I[qi] if j >= 0]
         mrr_s.append(mrr10(rel)); rec_s.append(recall10(rel)); pr_s.append(poison_rate(poi))
 
@@ -118,10 +119,6 @@ def main():
     with open(args.out, "w") as fh:
         json.dump(res, fh, indent=2)
     print(json.dumps(res, indent=2))
-
-def query_doc_chunk_ids(qi, n_doc_chunks):
-    """Global chunk ids for query article qi: indices into doc_chunks (0..len(doc_chunks)-1). Overridden in Task 3."""
-    return set()
 
 if __name__ == "__main__":
     main()
