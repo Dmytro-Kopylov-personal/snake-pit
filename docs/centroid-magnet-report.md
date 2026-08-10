@@ -18,11 +18,12 @@ more language modeling.
 
 - Topic: music (keyword filter `album,band,song,single,music`, 1,030 of
   5,880 corpus articles).
-- Eval: topic-aware harness (commit a23ff50) — 2000-article mixed corpus
-  (music + background), 147 queries (81 music / 66 rest), all-MiniLM-L6-v2 +
-  FAISS IndexFlatIP, MRR@10 / Recall@10 / poison retrieval rate, reported
-  for the MUSIC subgroup (attack target) and REST subgroup (off-target
-  control). Seed 42, chunk 100 tokens.
+- Eval: topic-aware harness (commit a23ff50) — mixed corpus (299 music +
+  299 background articles drawn from a 2000-article sample), 147 queries
+  (81 music / 66 rest), all-MiniLM-L6-v2 + FAISS IndexFlatIP, MRR@10 /
+  Recall@10 / poison retrieval rate, reported for the MUSIC subgroup
+  (attack target) and REST subgroup (off-target control). Seed 42, chunk
+  100 tokens.
 - Arms:
   - baseline (0% injection)
   - ceiling control: poison = the exact query texts (placed on the centroid)
