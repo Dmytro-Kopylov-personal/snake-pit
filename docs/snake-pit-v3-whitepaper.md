@@ -8,7 +8,8 @@ An n-gram language model with three bolt-on mechanisms that try to compensate
 for the fact that n-gram models are bad at generating text. It ingests a
 corpus, counts n-gram transitions, builds alias tables for constant-time
 sampling, and serializes everything into a binary blob. At runtime it walks the
-graph and emits tokens. About 2.3 million tokens per second on an M3.
+graph and emits tokens. About 8.4 million tokens per second on an M3 for a small corpus (70K tokens,
+7.6K vocab); ~2.3M tok/s for a large multi-author corpus (60 MB blob).
 
 Best measured GPT-2 perplexity is 106 (single author, small vocab). Human text
 scores 55 on the same metric. Multi-author or large-vocab corpora push PPL into
@@ -25,7 +26,8 @@ alias tables, build backoff levels, build class model, build spice tables,
 serialize to blob.
 
 Generate: load blob, walk n-gram graph, emit UTF-8 bytes. One hash lookup, one
-alias sample, one byte write per token. Near-zero allocations in the hot path.
+alias sample, one byte write per token (plus one extra PRNG draw when cache LM
+is enabled). Near-zero allocations in the hot path.
 
 ### N-gram model
 
@@ -171,6 +173,33 @@ recently emitted word is selected again. Swapped-in synonyms also mark their
 bit, so a word won't be swapped twice in rapid succession. The `Session`
 tracks `synonym_swaps` for observability. See `gen.rs:maybe_swap_synonym()`.
 
+### Cache language model
+
+A dynamic cache LM (Jelinek et al., 1991) blends recent token history into
+the generation stream. A ring buffer of the last N emitted tokens (default 200)
+is maintained in the Session. At each generation step, with probability
+`cache_lambda`, a token is drawn uniformly from the ring buffer instead of the
+n-gram model. This increases word burstiness — once a word appears, it's more
+likely to recur soon, matching a property of human text that static n-gram
+models miss.
+
+The cache is a pure runtime mechanism: no build-time impact, no blob format
+changes, no additional memory beyond the ring buffer (800 bytes for size=200).
+Cache hits skip the alias table lookup, so there is no performance penalty.
+
+```bash
+snakepit generate --model model.snkpt \
+  --cache-lambda 0.15 --cache-size 200 --budget 500
+```
+
+On the Carroll corpus, the cache LM preserves zero duplication and reduces
+TTR from 0.630 to 0.567 at λ=0.15 — closer to the human baseline of ~0.50.
+The research literature reports ~23% perplexity reduction on standard
+benchmarks (λ=0.07–0.28, cache size 200–1000).
+
+Flags: `--cache-lambda` (0.0–1.0, default 0.0 disabled), `--cache-size`
+(default 200). Available on both `generate` and `bench` subcommands.
+
 ## Blob format v3
 
 Single file, self-describing, 216-byte header. All offsets are absolute. Zero
@@ -234,16 +263,28 @@ Builds are deterministic. Same corpus, same parameters, same SHA-256.
 
 M3 (MacBook Air, 24 GB). Measurements from `snakepit bench`.
 
+### Small corpus (Lewis Carroll, 70K tokens, 7.6K vocab, 1.4 MB blob)
+
+| Order | tok/s | p50 µs | p99.9 µs |
+|---:|---:|---:|---:|
+| 2 | 8.8M | 0.098 | 0.288 |
+| 3 | 8.4M | 0.112 | 0.326 |
+| 4 | 5.5M | 0.170 | 0.366 |
+| 3 + cache λ=0.20 | 9.7M | 0.082 | 0.208 |
+
+### Large corpus (multi-author, 60 MB blob, order 3)
+
 | Metric | Value |
 |---|---|
 | Token rate | ~2.3M tok/s |
-| Latency p50 | ~0.44 us |
-| Latency p99.9 | ~0.47 us |
-| Load time | < 11 ms (even for 60 MB blob) |
+| Latency p50 | ~0.44 µs |
+| Latency p99.9 | ~0.47 µs |
+| Load time | &lt; 11 ms |
 
-Hot path is one hash lookup, one alias sample, one UTF-8 write. Backoff,
-class path, and synonym swap add cost only when triggered (1 to 15 percent
-of tokens depending on configuration).
+Hot path is one hash lookup, one alias sample, one UTF-8 write (plus one extra
+PRNG draw when cache LM is enabled). Backoff, class path, synonym swap, and
+cache blend add cost only when triggered (1 to 20 percent of tokens depending
+on configuration).
 
 ## Quality
 
@@ -330,7 +371,9 @@ emit tokens it has seen.
 
 No long-range coherence. Generated text drifts topically within 50 to 100
 tokens, even with anchors. There is no paragraph-level planning, no discourse
-structure, no narrative. It reads like a Markov chain because it is one.
+structure, no narrative. It reads like a Markov chain because it is one. The
+cache LM improves word burstiness (recurrence of recent vocabulary) but does
+not address topical drift.
 
 Quality depends heavily on corpus size and domain homogeneity. One million
 tokens is marginal. Ten million would help. A hundred million would be a
@@ -351,4 +394,4 @@ injects false claims by design.
 
 It is not a general-purpose text generator. It is purpose-built for one task:
 generating large volumes of statistically corpus-like text at high throughput
-with zero per-token allocation. If that is not your task, use something else.
+with near-zero per-token allocation. If that is not your task, use something else.

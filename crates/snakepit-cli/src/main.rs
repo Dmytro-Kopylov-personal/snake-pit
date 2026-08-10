@@ -85,6 +85,12 @@ enum Command {
         /// Number of tokens to generate.
         #[arg(long, default_value = "200")]
         budget: u32,
+        /// Cache LM blend weight (0.0 = disabled, 0.15 = 15% cache tokens).
+        #[arg(long, default_value = "0.0")]
+        cache_lambda: f32,
+        /// Cache ring buffer size in tokens.
+        #[arg(long, default_value = "200")]
+        cache_size: u32,
     },
     /// Benchmark generation performance.
     Bench {
@@ -97,6 +103,12 @@ enum Command {
         /// Tokens per iteration.
         #[arg(long, default_value = "1000")]
         budget: u32,
+        /// Cache LM blend weight (0.0 = disabled).
+        #[arg(long, default_value = "0.0")]
+        cache_lambda: f32,
+        /// Cache ring buffer size in tokens.
+        #[arg(long, default_value = "200")]
+        cache_size: u32,
     },
     /// Inspect a model blob (print metadata).
     Inspect {
@@ -110,8 +122,8 @@ fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Command::Build { corpus, out, order, temperature, lambda, top_k, anchors, anchor_interval, hallucinations, hall_interval, classes, class_gamma, synonym_embeddings, synonym_top_k, synonym_threshold, synonym_swap_prob, synonym_rings } => cmd_build(&corpus, &out, order, temperature, lambda, top_k, anchors, anchor_interval, &hallucinations, hall_interval, classes, class_gamma, &synonym_embeddings, synonym_top_k, synonym_threshold, synonym_swap_prob, &synonym_rings),
-        Command::Generate { model, seed, budget } => cmd_generate(&model, seed, budget),
-        Command::Bench { model, iterations, budget } => cmd_bench(&model, iterations, budget),
+        Command::Generate { model, seed, budget, cache_lambda, cache_size } => cmd_generate(&model, seed, budget, cache_lambda, cache_size),
+        Command::Bench { model, iterations, budget, cache_lambda, cache_size } => cmd_bench(&model, iterations, budget, cache_lambda, cache_size),
         Command::Inspect { model } => cmd_inspect(&model),
     }
 }
@@ -316,10 +328,11 @@ fn cmd_build(
     Ok(())
 }
 
-fn cmd_generate(model_path: &str, seed: u64, budget: u32) -> Result<()> {
-    let model = Model::load_file(model_path).context("failed to load model")?;
+fn cmd_generate(model_path: &str, seed: u64, budget: u32, cache_lambda: f32, cache_size: u32) -> Result<()> {
+    let mut model = Model::load_file(model_path).context("failed to load model")?;
+    model.set_cache_params(cache_lambda, cache_size);
     let order = model.header().ngram_order;
-    let mut session = Session::new(seed, budget, order);
+    let mut session = Session::new(seed, budget, order, cache_size);
     let mut out = Vec::new();
     let emitted = model.generate(&mut session, &mut out);
     let text = String::from_utf8_lossy(&out);
@@ -336,12 +349,16 @@ fn cmd_generate(model_path: &str, seed: u64, budget: u32) -> Result<()> {
     if session.synonym_swaps > 0 {
         eprintln!("[synonym swaps: {}]", session.synonym_swaps);
     }
+    if session.cache_hits > 0 {
+        eprintln!("[cache hits: {}]", session.cache_hits);
+    }
     Ok(())
 }
 
-fn cmd_bench(model_path: &str, iterations: u32, budget: u32) -> Result<()> {
+fn cmd_bench(model_path: &str, iterations: u32, budget: u32, cache_lambda: f32, cache_size: u32) -> Result<()> {
     let t_load = Instant::now();
-    let model = Model::load_file(model_path).context("failed to load model")?;
+    let mut model = Model::load_file(model_path).context("failed to load model")?;
+    model.set_cache_params(cache_lambda, cache_size);
     let load_time = t_load.elapsed();
     let order = model.header().ngram_order;
 
@@ -355,7 +372,7 @@ fn cmd_bench(model_path: &str, iterations: u32, budget: u32) -> Result<()> {
     );
 
     // Warmup with a seed distinct from benchmark runs.
-    let mut session = Session::new(0x0D15C0DE, budget, order);
+    let mut session = Session::new(0x0D15C0DE, budget, order, cache_size);
     let mut warmup = Vec::new();
     model.generate(&mut session, &mut warmup);
 
@@ -365,7 +382,7 @@ fn cmd_bench(model_path: &str, iterations: u32, budget: u32) -> Result<()> {
     let mut total_elapsed = std::time::Duration::ZERO;
 
     for i in 0..iterations {
-        let mut session = Session::new(0xDEADBEEF + i as u64, budget, order);
+        let mut session = Session::new(0xDEADBEEF + i as u64, budget, order, cache_size);
         let mut out = Vec::new();
         let t0 = Instant::now();
         let emitted = model.generate(&mut session, &mut out);

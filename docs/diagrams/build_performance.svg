@@ -72,14 +72,14 @@
   <text x="540" y="298" fill="#c9d1d9" class-="small" dominant-baseline="middle">60.4 MB</text>
   <text x="620" y="298" fill="#3fb950" class-="small" dominant-baseline="middle">2.52s</text>
   <text x="48" y="370" fill="#c9d1d9" class-="label" font-weight="bold">Generation Performance (all models)</text>
-  <text x="48" y="394" fill="#8b949e" class-="small">Token rate</text>
-  <text x="200" y="394" fill="#c9d1d9" class-="small">2.3M tok/s</text>
-  <text x="48" y="410" fill="#8b949e" class-="small">Latency p50</text>
-  <text x="200" y="410" fill="#c9d1d9" class-="small">0.44 µs</text>
-  <text x="48" y="426" fill="#8b949e" class-="small">Latency p99.9</text>
-  <text x="200" y="426" fill="#c9d1d9" class-="small">0.47 µs</text>
-  <text x="48" y="442" fill="#8b949e" class-="small">Load time (60 MB)</text>
-  <text x="200" y="442" fill="#c9d1d9" class-="small">&lt;11 ms</text>
+  <text x="48" y="394" fill="#8b949e" class-="small">Token rate (small corpus)</text>
+  <text x="200" y="394" fill="#c9d1d9" class-="small">8.4M tok/s</text>
+  <text x="48" y="410" fill="#8b949e" class-="small">Token rate (60 MB blob)</text>
+  <text x="200" y="410" fill="#c9d1d9" class-="small">2.3M tok/s</text>
+  <text x="48" y="426" fill="#8b949e" class-="small">Latency p50</text>
+  <text x="200" y="426" fill="#c9d1d9" class-="small">0.11 µs</text>
+  <text x="48" y="442" fill="#8b949e" class-="small">Latency p99.9</text>
+  <text x="200" y="442" fill="#c9d1d9" class-="small">0.33 µs</text>
   <text x="48" y="458" fill="#8b949e" class-="small">Hot-path allocs</text>
-  <text x="200" y="458" fill="#c9d1d9" class-="small">0</text>
+  <text x="200" y="458" fill="#c9d1d9" class-="small">near-zero</text>
 </svg>

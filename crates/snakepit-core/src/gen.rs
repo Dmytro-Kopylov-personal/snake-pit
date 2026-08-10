@@ -25,14 +25,23 @@ pub struct Session {
     pub recent_emissions: u32,
     /// Count of synonym swaps applied.
     pub synonym_swaps: u32,
+    /// Ring buffer of recently emitted concept IDs for cache LM.
+    pub cache_ring: Vec<u32>,
+    /// Write position in the ring buffer.
+    pub cache_pos: usize,
+    /// Number of valid entries in the ring buffer (grows to cache_size).
+    pub cache_len: usize,
+    /// Number of cache hits (tokens drawn from cache instead of model).
+    pub cache_hits: u32,
 }
 
 impl Session {
-    pub fn new(seed: u64, budget: u32, order: u8) -> Self {
+    pub fn new(seed: u64, budget: u32, order: u8, cache_size: u32) -> Self {
         let ctx_len = (order - 1) as usize;
         let mut prng = Prng::new(seed);
         let anchor_cursor = prng.next_u64() as u32;
         let hall_cursor = prng.next_u64() as u32;
+        let ring_cap = if cache_size > 0 { cache_size as usize } else { 0 };
         Session {
             prng,
             budget,
@@ -44,6 +53,10 @@ impl Session {
             starter_restarts: 0,
             recent_emissions: 0,
             synonym_swaps: 0,
+            cache_ring: vec![0u32; ring_cap],
+            cache_pos: 0,
+            cache_len: 0,
+            cache_hits: 0,
         }
     }
 }
@@ -115,6 +128,10 @@ pub struct Model {
     class_model: Option<ClassRuntime>,
     /// Synonym ring runtime (None if feature disabled).
     synonyms: Option<SynonymRuntime>,
+    /// Cache LM blend weight (0.0 = disabled).
+    cache_lambda: f32,
+    /// Cache ring buffer capacity.
+    cache_size: u32,
 }
 
 impl Model {
@@ -258,6 +275,8 @@ impl Model {
             class_gamma,
             class_model,
             synonyms,
+            cache_lambda: 0.0,
+            cache_size: 0,
         })
     }
 
@@ -270,6 +289,12 @@ impl Model {
     #[inline]
     pub fn header(&self) -> &Blob {
         &self.header
+    }
+
+    /// Set cache LM parameters. Call before generation.
+    pub fn set_cache_params(&mut self, lambda: f32, size: u32) {
+        self.cache_lambda = lambda.clamp(0.0, 1.0);
+        self.cache_size = size;
     }
 
     /// Generate tokens into the output buffer. Returns the number of tokens emitted.
@@ -338,7 +363,22 @@ impl Model {
                 read_u32(&self.data, edge_off)
             };
 
-            let final_concept = self.maybe_swap_synonym(session, next_concept);
+            // Cache LM: with probability cache_lambda, draw from recent history.
+            let cached = if self.cache_lambda > 0.0 && session.cache_len > 0 {
+                let draw2 = session.prng.next_u64();
+                let frac2 = ((draw2 >> 32) as f32) / (u32::MAX as f32 + 1.0);
+                if frac2 < self.cache_lambda {
+                    let idx = (draw2 as usize) % session.cache_len;
+                    session.cache_hits += 1;
+                    session.cache_ring[idx]
+                } else {
+                    next_concept
+                }
+            } else {
+                next_concept
+            };
+
+            let final_concept = self.maybe_swap_synonym(session, cached);
             self.emit_token(session, out, final_concept);
         }
 
@@ -499,6 +539,14 @@ impl Model {
             session.context[ctx_len - 1] = concept_id;
             session.tokens_emitted += 1;
             session.recent_emissions |= 1u32 << (concept_id & 31);
+            // Push to cache ring buffer.
+            if !session.cache_ring.is_empty() {
+                session.cache_ring[session.cache_pos] = concept_id;
+                session.cache_pos = (session.cache_pos + 1) % session.cache_ring.len();
+                if session.cache_len < session.cache_ring.len() {
+                    session.cache_len += 1;
+                }
+            }
         } else if is_sentinel {
             session.context.rotate_left(1);
             session.context[ctx_len - 1] = concept_id;
@@ -666,7 +714,7 @@ mod tests {
 
     #[test]
     fn session_creation() {
-        let s = Session::new(42, 500, 2);
+        let s = Session::new(42, 500, 2, 0);
         assert_eq!(s.budget, 500);
         assert_eq!(s.context.len(), 1);
         assert_eq!(s.backoff_hits, 0);
@@ -693,7 +741,7 @@ mod tests {
 
     #[test]
     fn session_recent_emissions_zero() {
-        let s = Session::new(42, 500, 2);
+        let s = Session::new(42, 500, 2, 0);
         assert_eq!(s.recent_emissions, 0);
         assert_eq!(s.synonym_swaps, 0);
     }
@@ -711,7 +759,7 @@ mod tests {
         let blob_data = crate::blob::build_blob(&models, &aliases, &spice, None, None, 0.0, crate::blob::SynonymInput::None);
         let model = Model::load(blob_data).unwrap();
         assert!(model.synonyms.is_none());
-        let mut session = Session::new(42, 10, 2);
+        let mut session = Session::new(42, 10, 2, 0);
         let result = model.maybe_swap_synonym(&mut session, 0);
         assert_eq!(result, 0); // identity when disabled
     }
@@ -726,8 +774,8 @@ mod tests {
         let blob_data = crate::blob::build_blob(&models, &aliases, &spice, None, None, 0.0, crate::blob::SynonymInput::None);
         let model = Model::load(blob_data).unwrap();
 
-        let mut s1 = Session::new(42, 50, 2);
-        let mut s2 = Session::new(42, 50, 2);
+        let mut s1 = Session::new(42, 50, 2, 0);
+        let mut s2 = Session::new(42, 50, 2, 0);
         let mut out1 = Vec::new();
         let mut out2 = Vec::new();
         model.generate(&mut s1, &mut out1);

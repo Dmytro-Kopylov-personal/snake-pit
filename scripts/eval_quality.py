@@ -2,7 +2,7 @@
 
 Measures:
   1. Perplexity (GPT-2-small). Lower = more human like.
-     Human baseline (real text): ~30-40
+     Human baseline (real text): ~55
      Naive Markov: ~400+
      Snake Pit v3 (order 3 + spices): ~340
   2. Type-Token Ratio (TTR). Vocabulary richness.
@@ -148,7 +148,7 @@ def main():
             print(f"  mean:  {sum(valid)/len(valid):.1f}")
             print(f"  range: {min(valid):.1f} - {max(valid):.1f}")
             print(f"\n  Reference points (GPT-2 perplexity):")
-            print(f"    Human baseline:        ~34")
+            print(f"    Human baseline:        ~55")
             print(f"    Snake Pit v3 (spices): ~340")
             print(f"    Naive Markov:          ~400+")
         else:
@@ -181,7 +181,7 @@ def main():
         if valid:
             mean_ppl = sum(valid) / len(valid)
             mean_ttr = sum(ttrs) / len(ttrs)
-            print(f"  Perplexity:  {mean_ppl:.1f}  (human ~34, naive Markov ~400+)")
+            print(f"  Perplexity:  {mean_ppl:.1f}  (human ~55, naive Markov ~400+)")
             print(f"  TTR:         {mean_ttr:.3f}  (human ~0.50, Markov ~0.10)")
             print(f"  Duplication: {dup:.1f}%     (target 0%)")
 

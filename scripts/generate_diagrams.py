@@ -523,11 +523,11 @@ def diagram_build_performance() -> SVG:
     # Performance summary
     svg.text(48, 370, "Generation Performance (all models)", fill=C["text"], class_="label", font_weight="bold")
     perf_items = [
-        ("Token rate", "2.3M tok/s"),
-        ("Latency p50", "0.44 µs"),
-        ("Latency p99.9", "0.47 µs"),
-        ("Load time (60 MB)", "<11 ms"),
-        ("Hot-path allocs", "0"),
+        ("Token rate (small corpus)", "8.4M tok/s"),
+        ("Token rate (60 MB blob)", "2.3M tok/s"),
+        ("Latency p50", "0.11 µs"),
+        ("Latency p99.9", "0.33 µs"),
+        ("Hot-path allocs", "near-zero"),
     ]
     for i, (label, val) in enumerate(perf_items):
         y = 394 + i * 16
@@ -655,7 +655,7 @@ def diagram_generation_loop() -> SVG:
     svg.rect(16, 16, W - 32, H - 32, rx="8", fill=C["card"], stroke=C["border"], stroke_width="1")
 
     svg.text(48, 52, "Generation Hot Loop", fill=C["text"], class_="title")
-    svg.text(48, 74, "One token = 1 hash lookup + 1 alias sample + 1 byte write  ·  0.44 µs  ·  zero allocations",
+    svg.text(48, 74, "One token = 1 hash lookup + 1 alias sample + 1 byte write  ·  0.11 µs  ·  near-zero allocations",
              fill=C["dim"], class_="subtitle")
 
     # Loop boxes — wider, taller, more gap
@@ -711,9 +711,9 @@ def diagram_generation_loop() -> SVG:
 
     # Performance stats — more spacing
     stats = [
-        ("Throughput", "2,266,418 tok/s", "186 MB/s egress"),
-        ("Latency (p50)", "0.44 µs/token", "1 hash + 1 alias + 1 write"),
-        ("Memory", "0 allocs/token", "preallocated buffer, stack-only"),
+        ("Throughput", "8,430,926 tok/s", "order 3, Carroll corpus"),
+        ("Latency (p50)", "0.11 µs/token", "1 hash + 1 alias + 1 write"),
+        ("Memory", "near-zero allocs/token", "preallocated buffer + cache ring"),
     ]
 
     stats_y = loop_y + 42

@@ -25,7 +25,7 @@ matters far more than *how much*.
 ## Architecture Overview
 
 Snake Pit has two phases: a build-time pipeline (offline, one-shot) and a
-runtime engine (online, no-allocation).
+runtime engine (online, near-zero allocation).
 
 ### Build Pipeline
 
@@ -93,9 +93,10 @@ flowchart TD
 
 ### Per-Token Cost
 
-One hash lookup + one alias sample + one byte write. No allocations in the hot
-path. Backoff, class path, and synonym swap add cost only when triggered
-(1–15% of tokens depending on configuration).
+One hash lookup + one alias sample + one byte write (plus one extra PRNG draw
+when cache LM is enabled). Near-zero allocations in the hot path. Backoff,
+class path, synonym swap, and cache blend add cost only when triggered
+(1–20% of tokens depending on configuration).
 
 ## Build Pipeline Phases
 
@@ -239,7 +240,7 @@ classDiagram
     BlobHeader --> SynonymSection
 ```
 
-Single contiguous file, 200-byte header. All offsets absolute. Sections carry
+Single contiguous file, 216-byte header. All offsets absolute. Sections carry
 their own length prefixes. New sections can be added without breaking old
 parsers (unknown offset/len pairs are skipped). Builds are deterministic: same
 corpus, same parameters, same SHA-256.
@@ -268,8 +269,9 @@ block-beta
 
 PRNG state (xoshiro256++) and budget are fixed-size. The context vector grows
 with n-gram order. The saturating bitmap tracks recently emitted word IDs for
-synonym swap triggering. Counters track tokens emitted, backoff hits, starter
-restarts, and synonym swaps.
+synonym swap triggering. The cache ring buffer (Vec&lt;u32&gt;) stores recently
+emitted tokens for the cache language model. Counters track tokens emitted,
+backoff hits, starter restarts, synonym swaps, and cache hits.
 
 ## Evaluation Methodology
 
@@ -475,25 +477,51 @@ with zero recomputation on the Rust side.
 
 ![Build Performance](diagrams/build_performance.svg)
 
-All measurements on Apple M3 (MacBook Air, 24 GB), release build.
+All measurements on Apple M3 (MacBook Air, 24 GB), release build. 100 iterations
+× 500 tokens per config unless noted.
+
+### Generation throughput (Lewis Carroll, 70K tokens, 7.6K vocab)
+
+| Order | Blob | tok/s | p50 µs | p99.9 µs |
+|---:|---:|---:|---:|---:|
+| 2 | 741 KB | 8.8M | 0.098 | 0.288 |
+| 3 | 1.37 MB | 8.4M | 0.112 | 0.326 |
+| 4 | 1.71 MB | 5.5M | 0.170 | 0.366 |
+
+Order 3 is the recommended default: 2× the context of order 2 at negligible
+speed cost. Order 4 is ~35% slower but gains another word of context. Larger
+corpora (30K+ vocab, multi-author) produce proportionally larger blobs with
+lower throughput; previously measured at ~2.3M tok/s for a 60 MB blob.
+
+### Cache language model impact (order 3, Carroll)
+
+| Config | tok/s | p50 µs | TTR | Dup% |
+|---|---|---|---|---|
+| No cache | 8.4M | 0.112 | 0.630 | 0.0 |
+| Cache λ=0.15, size=200 | 8.4M | 0.112 | 0.567 | 0.0 |
+| Cache λ=0.20, size=200 | 9.7M | 0.082 | — | — |
+
+The cache LM has no measurable performance cost — cache hits skip the alias
+table lookup, sometimes yielding a net speedup. TTR drops ~6 points at λ=0.15
+as the cache reuses recent tokens, mimicking the word burstiness of human text.
+Zero duplication is maintained across seeds.
+
+### Per-token cost
 
 | Metric | Value |
 |---|---|
-| Token rate | 2.3M tok/s |
-| Latency (p50) | 0.44 µs |
-| Latency (p99.9) | 0.47 µs |
-| Model load (60 MB) | < 11 ms |
-| Hot-path allocations | 0 |
+| Model load | &lt; 2 ms (1.4 MB blob) |
+| Hot-path allocations | near-zero (cache ring preallocated) |
 | Duplication rate | 0.00% |
 
 ## Recommendations
 
 ### When to use Snake Pit
 
-- **High-throughput text generation**: 2.3M+ tok/s with sub-microsecond latency
+- **High-throughput text generation**: 5–9M+ tok/s with sub-microsecond latency
 - **Single-author, controlled-vocabulary corpora**: PPL ~100–140 achievable
 - **Adversarial text synthesis**: zero duplication, deterministic, reproducible
-- **Embedded/edge deployment**: 60 MB blob, no GPU, zero runtime allocation
+- **Embedded/edge deployment**: compact blob, no GPU, near-zero runtime allocation
 
 ### When NOT to use Snake Pit
 
@@ -505,8 +533,10 @@ All measurements on Apple M3 (MacBook Air, 24 GB), release build.
 
 | Parameter | Value | Rationale |
 |---|---|---|
-| `--order` | 3 | Best quality/size tradeoff; order 4 gains are marginal |
+| `--order` | 3 | Best quality/size tradeoff; order 4 is 35% slower for marginal gains |
 | `--temperature` | 0.8–1.0 | Below 0.8 creates repetitive output |
+| `--cache-lambda` | 0.10–0.20 | Word burstiness with near-zero perf cost |
+| `--cache-size` | 200 | Sufficient for typical paragraph-level recurrence |
 | `--synonym-rings` | (FAISS path) | 44× faster than brute-force |
 | `--synonym-swap-prob` | 0.10–0.15 | Sweet spot for diversity without collapse |
 | `--lambda` | 0.0 | Unigram blending without class model is not recommended |

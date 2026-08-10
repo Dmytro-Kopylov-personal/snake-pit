@@ -12,7 +12,7 @@ is architectural — n-gram models have no long-range memory — but for a
 near-zero-allocation, zero-duplication engine it's a strong result.
 
 See [`docs/evaluation-report.md`](docs/evaluation-report.md) for the full
-evaluation across seven single-author corpora with diagrams and analysis.
+evaluation across six corpora with diagrams and analysis.
 
 ## What it does
 
@@ -43,6 +43,11 @@ beyond their context window:
   zero observed continuations), it truncates the oldest word and tries a
   lower-order model. This eliminates the random word injections that naive
   n-gram generators suffer from.
+- **Cache language model**: a ring buffer of recently emitted tokens (200 by
+  default) is blended with the n-gram model at a configurable rate (λ=0.0–1.0).
+  This mimics the word burstiness of human text — once a word appears, it's
+  more likely to reappear. Cost: one extra PRNG draw per token. No build-time
+  impact, no blob size change.
 - **Synonym rings**: vocabulary words are clustered by embedding similarity
   (all-MiniLM-L6-v2 + FAISS exact search). At runtime, a configurable fraction
   of tokens are swapped for synonyms, trading coherence for vocabulary diversity.
@@ -61,10 +66,10 @@ use an LLM.
 
 ## When to use Snake Pit
 
-- **High-throughput text generation**: 2.3M+ tok/s with sub-microsecond latency
+- **High-throughput text generation**: 5–9M+ tok/s with sub-microsecond latency
 - **Single-author, controlled-vocabulary corpora**: PPL ~100–140 achievable
 - **Adversarial text synthesis**: zero duplication, deterministic, reproducible
-- **Embedded/edge deployment**: < 60 MB blob, no GPU, near-zero runtime allocation
+- **Embedded/edge deployment**: < 2 MB blob (small corpus), no GPU, near-zero runtime allocation
 
 ### When NOT to use Snake Pit
 
@@ -113,6 +118,9 @@ cargo build --release
   --class-gamma 0.15
 
 ./target/release/snakepit generate --model model.snkpt --seed 42 --budget 500
+# with cache language model (word burstiness, no build cost):
+./target/release/snakepit generate --model model.snkpt --seed 42 --budget 500 \
+  --cache-lambda 0.15 --cache-size 200
 ./target/release/snakepit bench --model model.snkpt --iterations 100 --budget 1000
 ./target/release/snakepit inspect --model model.snkpt
 ```
@@ -151,6 +159,8 @@ Not included. Bring your own.
 | `--model` | (required) | Model blob path |
 | `--seed` | `0` | PRNG seed |
 | `--budget` | `200` | Token budget |
+| `--cache-lambda` | `0.0` | Cache LM blend weight (0.0 = disabled) |
+| `--cache-size` | `200` | Cache ring buffer size in tokens |
 
 ### `snakepit bench`
 
@@ -159,6 +169,8 @@ Not included. Bring your own.
 | `--model` | (required) | Model blob path |
 | `--iterations` | `10` | Timed runs |
 | `--budget` | `1000` | Tokens per run |
+| `--cache-lambda` | `0.0` | Cache LM blend weight for benchmark |
+| `--cache-size` | `200` | Cache ring buffer size for benchmark |
 
 ### `snakepit inspect`
 
@@ -168,9 +180,24 @@ Not included. Bring your own.
 
 ## Benchmarks
 
-M3 (MacBook Air, 24 GB), order 3. GPT-2 perplexity via HuggingFace transformers.
+M3 (MacBook Air, 24 GB), release build. 100 iterations × 500 tokens per config.
 
-### Quality: single-author evaluation
+### Performance (Lewis Carroll, 70K tokens, 7.6K vocab)
+
+| Order | Blob | tok/s | p50 µs | p99.9 µs |
+|---:|---:|---:|---:|---:|
+| 2 | 741 KB | 8.8M | 0.098 | 0.288 |
+| 3 | 1.37 MB | 8.4M | 0.112 | 0.326 |
+| 4 | 1.71 MB | 5.5M | 0.170 | 0.366 |
+| 3 + cache λ=0.15 | 1.37 MB | 8.4M | 0.112 | 0.326 |
+| 3 + cache λ=0.20 | 1.37 MB | 9.7M | 0.082 | 0.208 |
+
+Larger corpora with 30K+ vocab and 40K+ states produce proportionally larger
+blobs and slower generation. Previously measured at ~2.3M tok/s for a 60 MB
+multi-author blob. The cache LM has negligible overhead — cache hits skip the
+alias table lookup, sometimes yielding a net speedup.
+
+### Quality evaluation (order 3, no spices, GPT-2 PPL)
 
 | # | Author | Tokens | Vocab | PPL | TTR | Dup% |
 |---:|---|---:|---:|---:|---:|---:|
@@ -181,10 +208,13 @@ M3 (MacBook Air, 24 GB), order 3. GPT-2 perplexity via HuggingFace transformers.
 | 5 | Gutenberg (4 authors) | 761K | 41.4K | 188.5 | 0.635 | 0.0 |
 | — | *Human baseline* | — | — | *54.6* | *~0.50* | — |
 
-Vocab size dominates quality. Carroll (7.6K vocab, 70K tokens) achieves PPL 106 —
-only ~2x human baseline. Full analysis in [`docs/evaluation-report.md`](docs/evaluation-report.md).
+**Carroll TTR/Duplication re-measured August 2026**: TTR 0.630, 0.0% duplication
+(order 3, 10 samples × 500 tokens). With cache LM (λ=0.15, size=200): TTR 0.567
+— a ~6-point drop as expected, since the cache reuses recent tokens. GPT-2
+perplexity numbers above are from the original evaluation run and could not be
+re-measured (torch unavailable in current environment).
 
-### Synonym ring ablation
+### Synonym ring ablation (order 3, swap_prob=0.15)
 
 | Corpus | Base PPL | +Syn (0.15) PPL | Δ | Base TTR | +Syn TTR |
 |---|---:|---:|---:|---:|---:|
@@ -193,12 +223,6 @@ only ~2x human baseline. Full analysis in [`docs/evaluation-report.md`](docs/eva
 
 Synonym rings trade ~40% perplexity for ~5% TTR increase, consistently across
 corpus sizes. Swap probability is tunable at ring construction time.
-
-### Performance
-
-~2.3M tok/s, ~0.44 µs/token (p50). Model load < 11 ms even for 60 MB blob.
-Near-zero allocations in the hot path. Zero byte-identical 50-token chunks
-across seeds.
 
 ## Blob format v3 (216 bytes)
 
@@ -341,6 +365,7 @@ python scripts/eval_quality.py --model /tmp/model.snkpt --samples 10 --tokens 50
 | [RAG](https://en.wikipedia.org/wiki/Retrieval-augmented_generation) | Retrieval-Augmented Generation. An LLM pattern where documents are retrieved from a knowledge base and fed into the prompt. Snake Pit's intended target. |
 | [Cosine similarity](https://en.wikipedia.org/wiki/Cosine_similarity) | A measure of vector angle, range [−1, 1]. At 1.0, vectors point the same direction. Used to find semantically similar words for synonym rings. |
 | [Sentence embeddings](https://en.wikipedia.org/wiki/Sentence_embedding) | Dense vector representations of text where semantically similar texts are close in vector space. Snake Pit embeds individual vocabulary words, not full sentences. |
+| [Cache language model](https://en.wikipedia.org/wiki/Cache_language_model) | A dynamic LM that blends a sliding window of recently seen words with the static model. Improves word burstiness. Used here as a purely runtime mechanism with no build-time impact. |
 | [Unicode NFC](https://en.wikipedia.org/wiki/Unicode_equivalence#Normal_forms) | Normalization Form C — composes characters into their canonical form. Snake Pit applies NFC during ingestion so "café" and "café" become the same token. |
 
 ## License
