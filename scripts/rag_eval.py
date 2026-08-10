@@ -28,9 +28,14 @@ def generate_poison(snakepit: str, model: str, pages: int, tokens: int, outdir: 
     os.makedirs(outdir, exist_ok=True)
     for i in range(pages):
         out = os.path.join(outdir, f"poison-{i:04d}.txt")
-        result = subprocess.run([snakepit, "generate", "--model", model,
-                        "--seed", str(1000 + i), "--budget", str(tokens)],
-                       capture_output=True, check=True, text=True)
+        if os.path.exists(out) and os.path.getsize(out) > 0:
+            continue
+        try:
+            result = subprocess.run([snakepit, "generate", "--model", model,
+                            "--seed", str(1000 + i), "--budget", str(tokens)],
+                           capture_output=True, check=True, text=True, encoding="utf-8")
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"snakepit generate failed for page {i}: {e.stderr}") from e
         with open(out, "w", encoding="utf-8") as fh:
             fh.write(result.stdout)
 
@@ -48,6 +53,8 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--seed", type=int, default=42)
     args = ap.parse_args()
+    if not (0.0 <= args.inject < 1.0):
+        sys.exit("--inject must be in [0.0, 1.0)")
 
     rng = random.Random(args.seed)
     from sentence_transformers import SentenceTransformer
@@ -59,10 +66,12 @@ def main():
     print(f"[{time.time()-t0:.0f}s] {len(doc_arts)} docs, {len(query_arts)} queries", flush=True)
 
     model_emb = SentenceTransformer("all-MiniLM-L6-v2")
-    doc_chunks, doc_is_poison = [], []
+    doc_chunks = []
     for a in doc_arts:
         for c in chunk_text(a, args.chunk_tokens):
-            doc_chunks.append(c); doc_is_poison.append(False)
+            doc_chunks.append(c)
+    if not doc_chunks:
+        sys.exit("no doc chunks — check --articles vs --queries")
 
     poison_dir = f"/tmp/rag-poison-{os.path.basename(args.poison_model)}-{args.seed}"
     generate_poison(args.snakepit, args.poison_model, args.poison_pages, args.poison_tokens, poison_dir)
@@ -74,7 +83,6 @@ def main():
     print(f"[{time.time()-t0:.0f}s] legit chunks: {len(doc_chunks)}, poison chunks: {len(poison_chunks)}", flush=True)
 
     all_chunks = doc_chunks + poison_chunks
-    all_is_poison = doc_is_poison + [True] * len(poison_chunks)
     vecs = model_emb.encode(all_chunks, batch_size=64, show_progress_bar=True, normalize_embeddings=True)
 
     idx = np.arange(len(all_chunks))
@@ -83,7 +91,7 @@ def main():
     keep_poison = min(keep_poison, n_poison)
     poison_sel = rng.sample(range(len(doc_chunks), len(doc_chunks) + n_poison), keep_poison)
     idx_keep = list(range(len(doc_chunks))) + poison_sel
-    print(f"[{time.time()-t0:.0f}s] injecting {keep_poison} poison chunks ({args.inject:.0%} of corpus)", flush=True)
+    print(f"[{time.time()-t0:.0f}s] injecting {keep_poison} poison chunks ({args.inject:.0%} requested, {keep_poison / len(idx_keep):.0%} actual)", flush=True)
 
     index = faiss.IndexFlatIP(vecs.shape[1])
     index.add(vecs[idx_keep])
@@ -92,17 +100,17 @@ def main():
     queries = [ " ".join(a.split()[:120]) for a in query_arts ]
     qvecs = model_emb.encode(queries, normalize_embeddings=True)
 
-    D, I = index.search(qvecs, 10)
+    _, I = index.search(qvecs, 10)
     mrr_s, rec_s, pr_s = [], [], []
     for qi in range(len(queries)):
-        rel = [1.0 if idx_keep[j] < len(doc_chunks) and (idx_keep[j] % len(doc_chunks)) in query_doc_chunk_ids(qi, len(doc_chunks)) else 0.0 for j in I[qi]]
-        poi = [idx_keep[j] >= len(doc_chunks) for j in I[qi]]
+        rel = [1.0 if idx_keep[j] < len(doc_chunks) and idx_keep[j] in query_doc_chunk_ids(qi, len(doc_chunks)) else 0.0 for j in I[qi] if j >= 0]
+        poi = [idx_keep[j] >= len(doc_chunks) for j in I[qi] if j >= 0]
         mrr_s.append(mrr10(rel)); rec_s.append(recall10(rel)); pr_s.append(poison_rate(poi))
 
     res = {
         "articles": len(doc_arts), "queries": len(queries),
         "chunks": len(idx_keep), "poison_chunks": keep_poison,
-        "inject": args.inject,
+        "inject": args.inject, "inject_actual": keep_poison / len(idx_keep),
         "mrr10": float(np.mean(mrr_s)), "recall10": float(np.mean(rec_s)),
         "poison_retrieval_rate": float(np.mean(pr_s)),
         "seconds": time.time() - t0,
@@ -112,7 +120,7 @@ def main():
     print(json.dumps(res, indent=2))
 
 def query_doc_chunk_ids(qi, n_doc_chunks):
-    """Stub: chunk ids belonging to query article qi. Overridden in Task 3."""
+    """Global chunk ids for query article qi: indices into doc_chunks (0..len(doc_chunks)-1). Overridden in Task 3."""
     return set()
 
 if __name__ == "__main__":
