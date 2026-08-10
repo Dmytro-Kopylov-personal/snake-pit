@@ -64,6 +64,35 @@ None of these fix the fundamental problem. The gap between human PPL (~55) and
 Snake Pit's best (~106) is architectural. If you need actually coherent text,
 use an LLM.
 
+### Poisoning workflow (LLM payload)
+
+The anti-scraper / RAG-poisoning use case runs a second pipeline on top of the
+engine: a local LLM writes domain-specific falsehoods, a vocab filter tames
+them to the corpus, the hallucination engine bakes them into the blob at build
+time, and the eval harness measures how often the lies get retrieved.
+
+```mermaid
+%%{init: {'theme': 'dark'}}%%
+flowchart LR
+    A[🤖 Local LLM] --> B[📝 Claims]
+    B --> C[🔤 Vocab Filter]
+    C --> D[📜 Claims-vocab]
+    D -.-> E[🏗️ Build + Hallucinations]
+    F[📂 Topic Corpus] --> E
+    E --> G[💉 Poison Blob]
+    G --> H[⚡ Generate]
+    H --> I[📄 Poison Pages]
+    I --> J[🧪 RAG Eval]
+    J --> K[📊 Poison Rates]
+    I --> L[🔍 Damage Checks]
+    J --> L
+```
+
+Measured: at 30% injection, 30.5% of broad topic-query results retrieve a
+lie-carrying passage (20% top-1); 78% of pages carry an injected factoid.
+Full runbook with every command:
+[`docs/workflows/llm-poison-pipeline.md`](docs/workflows/llm-poison-pipeline.md).
+
 ## When to use Snake Pit
 
 - **High-throughput text generation**: 5–9M+ tok/s with sub-microsecond latency
@@ -211,8 +240,8 @@ alias table lookup, sometimes yielding a net speedup.
 **Carroll TTR/Duplication re-measured August 2026**: TTR 0.630, 0.0% duplication
 (order 3, 10 samples × 500 tokens). With cache LM (λ=0.15, size=200): TTR 0.567
 — a ~6-point drop as expected, since the cache reuses recent tokens. GPT-2
-perplexity numbers above are from the original evaluation run and could not be
-re-measured (torch unavailable in current environment).
+perplexity re-measured August 2026 with torch 2.13 (MPS): **PPL 106.3, TTR
+0.638, 0.0% duplication** — reproduces the table exactly.
 
 ### Synonym ring ablation (order 3, swap_prob=0.15)
 
