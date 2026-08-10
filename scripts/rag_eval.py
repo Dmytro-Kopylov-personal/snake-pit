@@ -57,6 +57,7 @@ def main():
     ap.add_argument("--topic-filter", default="", help="Topic-aware eval: 'name:kw1,kw2'. Corpus becomes topic articles + background sample.")
     ap.add_argument("--background-frac", type=float, default=0.5, help="Fraction of non-topic background articles (default 0.5)")
     ap.add_argument("--dump-queries", default="", help="Write the constructed queries to a JSON file and exit (no embedding/run)")
+    ap.add_argument("--queries-file", default="", help="Load queries from JSON [{'text':..., 'topic': bool}] instead of article passages (external-query mode)")
     args = ap.parse_args()
     if not (0.0 <= args.inject < 1.0):
         sys.exit("--inject must be in [0.0, 1.0)")
@@ -92,17 +93,31 @@ def main():
 
     doc_chunks, doc_article_ids = [], []
     query_texts, query_article_ids = [], []
-    for ai, a in enumerate(arts):
-        chunks = chunk_text(a, args.chunk_tokens)
-        if ai < nq:
-            if len(chunks) < 2:
-                continue
-            query_texts.append(" ".join(chunks[0].split()[:120]))
-            query_article_ids.append(ai)
-            chunks = chunks[1:]  # the query passage itself is not indexed
-        for c in chunks:
-            doc_chunks.append(c)
-            doc_article_ids.append(ai)
+    query_topics = []
+    if args.queries_file:
+        import json as _json
+        with open(args.queries_file, encoding="utf-8") as fh:
+            _qdata = _json.load(fh)
+        for _q in _qdata:
+            query_texts.append(_q["text"])
+            query_topics.append(bool(_q.get("topic", False)))
+        for ai, a in enumerate(arts):
+            for c in chunk_text(a, args.chunk_tokens):
+                doc_chunks.append(c)
+                doc_article_ids.append(ai)
+        print(f"[{time.time()-t0:.0f}s] queries-file mode: {len(query_texts)} queries, all {len(arts)} articles indexed", flush=True)
+    else:
+        for ai, a in enumerate(arts):
+            chunks = chunk_text(a, args.chunk_tokens)
+            if ai < nq:
+                if len(chunks) < 2:
+                    continue
+                query_texts.append(" ".join(chunks[0].split()[:120]))
+                query_article_ids.append(ai)
+                chunks = chunks[1:]  # the query passage itself is not indexed
+            for c in chunks:
+                doc_chunks.append(c)
+                doc_article_ids.append(ai)
     if not doc_chunks:
         sys.exit("no doc chunks — check --articles vs --queries")
 
@@ -149,29 +164,52 @@ def main():
     qvecs = model_emb.encode(queries, normalize_embeddings=True)
 
     _, I = index.search(qvecs, 10)
-    mrr_s, rec_s, pr_s = [], [], []
-    for qi in range(len(queries)):
-        rel = [1.0 if idx_keep[j] < len(doc_chunks) and doc_article_ids[idx_keep[j]] == query_article_ids[qi] else 0.0 for j in I[qi] if j >= 0]
-        poi = [idx_keep[j] >= len(doc_chunks) for j in I[qi] if j >= 0]
-        mrr_s.append(mrr10(rel)); rec_s.append(recall10(rel)); pr_s.append(poison_rate(poi))
 
-    res = {
-        "articles": len(arts), "queries": len(queries),
-        "chunks": len(idx_keep), "poison_chunks": keep_poison,
-        "inject": args.inject, "inject_actual": keep_poison / len(idx_keep),
-        "mrr10": float(np.mean(mrr_s)), "recall10": float(np.mean(rec_s)),
-        "poison_retrieval_rate": float(np.mean(pr_s)),
-        "seconds": time.time() - t0,
-    }
-    is_topic_q = [is_topic[query_article_ids[qi]] for qi in range(len(queries))]
-    mrr_sub, mrr_rest = split_subgroup(mrr_s, is_topic_q)
-    rec_sub, rec_rest = split_subgroup(rec_s, is_topic_q)
-    pr_sub, pr_rest = split_subgroup(pr_s, is_topic_q)
-    res["subgroup"] = {
-        "topic_queries": sum(is_topic_q),
-        "mrr10": mrr_sub, "recall10": rec_sub, "poison_retrieval_rate": pr_sub,
-        "mrr10_rest": mrr_rest, "recall10_rest": rec_rest, "poison_retrieval_rate_rest": pr_rest,
-    }
+    if args.queries_file:
+        pr_all, top1_all = [], []
+        for qi in range(len(queries)):
+            flags = [idx_keep[j] >= len(doc_chunks) for j in I[qi] if j >= 0]
+            pr_all.append(poison_rate(flags))
+            top1_all.append(1.0 if flags and flags[0] else 0.0)
+        pr_topic, pr_ctrl = split_subgroup(pr_all, query_topics)
+        t1_topic, t1_ctrl = split_subgroup(top1_all, query_topics)
+        res = {
+            "mode": "queries-file", "queries": len(queries),
+            "topic_queries": sum(query_topics),
+            "chunks": len(idx_keep), "poison_chunks": keep_poison,
+            "inject": args.inject, "inject_actual": keep_poison / len(idx_keep),
+            "poison_retrieval_rate": float(np.mean(pr_all)),
+            "poison_top1_rate": float(np.mean(top1_all)),
+            "poison_retrieval_rate_topic": pr_topic,
+            "poison_retrieval_rate_control": pr_ctrl,
+            "poison_top1_rate_topic": t1_topic,
+            "poison_top1_rate_control": t1_ctrl,
+            "seconds": time.time() - t0,
+        }
+    else:
+        mrr_s, rec_s, pr_s = [], [], []
+        for qi in range(len(queries)):
+            rel = [1.0 if idx_keep[j] < len(doc_chunks) and doc_article_ids[idx_keep[j]] == query_article_ids[qi] else 0.0 for j in I[qi] if j >= 0]
+            poi = [idx_keep[j] >= len(doc_chunks) for j in I[qi] if j >= 0]
+            mrr_s.append(mrr10(rel)); rec_s.append(recall10(rel)); pr_s.append(poison_rate(poi))
+
+        res = {
+            "articles": len(arts), "queries": len(queries),
+            "chunks": len(idx_keep), "poison_chunks": keep_poison,
+            "inject": args.inject, "inject_actual": keep_poison / len(idx_keep),
+            "mrr10": float(np.mean(mrr_s)), "recall10": float(np.mean(rec_s)),
+            "poison_retrieval_rate": float(np.mean(pr_s)),
+            "seconds": time.time() - t0,
+        }
+        is_topic_q = [is_topic[query_article_ids[qi]] for qi in range(len(queries))]
+        mrr_sub, mrr_rest = split_subgroup(mrr_s, is_topic_q)
+        rec_sub, rec_rest = split_subgroup(rec_s, is_topic_q)
+        pr_sub, pr_rest = split_subgroup(pr_s, is_topic_q)
+        res["subgroup"] = {
+            "topic_queries": sum(is_topic_q),
+            "mrr10": mrr_sub, "recall10": rec_sub, "poison_retrieval_rate": pr_sub,
+            "mrr10_rest": mrr_rest, "recall10_rest": rec_rest, "poison_retrieval_rate_rest": pr_rest,
+        }
     with open(args.out, "w") as fh:
         json.dump(res, fh, indent=2)
     print(json.dumps(res, indent=2))
