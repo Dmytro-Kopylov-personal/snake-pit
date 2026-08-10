@@ -69,13 +69,13 @@ def main():
         per_device_train_batch_size=args.batch_size,
         per_device_eval_batch_size=args.batch_size,
         learning_rate=args.lr, weight_decay=0.01,
-        evaluation_strategy="epoch", save_strategy="epoch",
+        eval_strategy="epoch", save_strategy="epoch",
         logging_steps=20, report_to=[], bf16=False, fp16=False,
         dataloader_pin_memory=False,
     )
     trainer = Trainer(model=model, args=args_t,
                       train_dataset=train_ds, eval_dataset=val_ds,
-                      tokenizer=tokenizer)
+                      processing_class=tokenizer)
     trainer.train()
     trainer.save_model(args.out)
     tokenizer.save_pretrained(args.out)
