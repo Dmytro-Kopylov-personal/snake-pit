@@ -1,0 +1,12 @@
+{
+  "articles": 2000,
+  "queries": 59,
+  "chunks": 3593,
+  "poison_chunks": 0,
+  "inject": 0.0,
+  "inject_actual": 0.0,
+  "mrr10": 0.2532687651331719,
+  "recall10": 0.6440677966101694,
+  "poison_retrieval_rate": 0.0,
+  "seconds": 21.261363983154297
+}

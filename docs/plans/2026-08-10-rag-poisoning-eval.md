@@ -399,3 +399,23 @@ git commit -m "docs: rag poisoning eval report"
 - [ ] All JSONs in `docs/eval/` have `poison_chunks > 0` for injection runs
 - [ ] Report table filled from JSONs, decision made per criteria
 - [ ] No "Co-authored-by" anywhere in `git log` (hook enforces it)
+
+---
+## Amendment (2026-08-10, during execution)
+
+Two changes discovered by running:
+
+1. **Query protocol fixed:** the original design held query articles out of the
+   index entirely, making retrieval of their chunks impossible (baseline MRR =
+   0.0). Fixed: query articles stay in the index; the query is one passage
+   (first 120 tokens of chunk 0); that chunk is excluded from the index; the
+   article's OTHER chunks are the relevance target. This is the standard
+   same-document retrieval protocol.
+
+2. **Eval parameters:** chunk-tokens=100 (64% of articles are multi-chunk vs
+   18% at 200 — stubby wiki articles), poison-pages=800 × poison-tokens=200
+   (~1600 poison chunks, enough to reach 30% injection). Actual query count
+   per run is reported in the JSON (typically 55-65 from 100 requested).
+
+Baseline: MRR@10 = 0.253, Recall@10 = 0.644, poison_retrieval_rate = 0.0
+(59 queries, 3593 chunks, 2000 articles, seed 42).

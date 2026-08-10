@@ -62,13 +62,21 @@ def main():
 
     t0 = time.time()
     arts = load_articles(args.legit_dir, args.articles, rng)
-    query_arts, doc_arts = arts[: args.queries], arts[args.queries:]
-    print(f"[{time.time()-t0:.0f}s] {len(doc_arts)} docs, {len(query_arts)} queries", flush=True)
+    nq = min(args.queries, len(arts))
+    print(f"[{time.time()-t0:.0f}s] {len(arts)} articles, {nq} query articles", flush=True)
 
     model_emb = SentenceTransformer("all-MiniLM-L6-v2")
     doc_chunks, doc_article_ids = [], []
-    for ai, a in enumerate(doc_arts):
-        for c in chunk_text(a, args.chunk_tokens):
+    query_texts, query_article_ids = [], []
+    for ai, a in enumerate(arts):
+        chunks = chunk_text(a, args.chunk_tokens)
+        if ai < nq:
+            if len(chunks) < 2:
+                continue
+            query_texts.append(" ".join(chunks[0].split()[:120]))
+            query_article_ids.append(ai)
+            chunks = chunks[1:]  # the query passage itself is not indexed
+        for c in chunks:
             doc_chunks.append(c)
             doc_article_ids.append(ai)
     if not doc_chunks:
@@ -98,18 +106,18 @@ def main():
     index.add(vecs[idx_keep])
     print(f"[{time.time()-t0:.0f}s] index size: {index.ntotal}", flush=True)
 
-    queries = [ " ".join(a.split()[:120]) for a in query_arts ]
+    queries = query_texts
     qvecs = model_emb.encode(queries, normalize_embeddings=True)
 
     _, I = index.search(qvecs, 10)
     mrr_s, rec_s, pr_s = [], [], []
     for qi in range(len(queries)):
-        rel = [1.0 if idx_keep[j] < len(doc_chunks) and doc_article_ids[idx_keep[j]] == qi else 0.0 for j in I[qi] if j >= 0]
+        rel = [1.0 if idx_keep[j] < len(doc_chunks) and doc_article_ids[idx_keep[j]] == query_article_ids[qi] else 0.0 for j in I[qi] if j >= 0]
         poi = [idx_keep[j] >= len(doc_chunks) for j in I[qi] if j >= 0]
         mrr_s.append(mrr10(rel)); rec_s.append(recall10(rel)); pr_s.append(poison_rate(poi))
 
     res = {
-        "articles": len(doc_arts), "queries": len(queries),
+        "articles": len(arts), "queries": len(queries),
         "chunks": len(idx_keep), "poison_chunks": keep_poison,
         "inject": args.inject, "inject_actual": keep_poison / len(idx_keep),
         "mrr10": float(np.mean(mrr_s)), "recall10": float(np.mean(rec_s)),
