@@ -123,25 +123,28 @@ measured benefit, not just survival.
 
 - `--hall-interval 60` ≈ 3 lies per 200-token page. Default is 600 (≈1 per 3
   pages) — for payload experiments use 60.
-- stderr prints `spice: anchors=0, hallucinations=80` — verify the claim
-  count here. If it says 0, the filter dropped everything (vocab mismatch).
+- the build prints `spice: anchors=0, hallucinations=80` (stdout) — verify
+  the claim count here. If it says 0, the filter dropped everything (vocab
+  mismatch).
 - Builds are deterministic: same inputs → same blob sha256.
 
 ### Generate poison pages
 
 ```bash
-mkdir -p /tmp/rag-poison-music-hallucination.snkpt-42
+mkdir -p /tmp/poison-pages
 for i in $(seq 0 799); do
   ./target/release/snakepit generate --model /tmp/music-hallucination.snkpt \
       --seed $((1000 + i)) --budget 200 \
-      > /tmp/rag-poison-music-hallucination.snkpt-42/page-$i.txt 2>/dev/null
+      > /tmp/poison-pages/poison-$(printf '%04d' $i).txt 2>/dev/null
 done
 ```
 
 - **stdout = text only; stats (`[backoff hits: N]`) go to stderr** — redirect
   stderr away when capturing pages.
 - Per-page seeds are `1000 + i` (rag_eval.py does this internally if you
-  don't pre-generate; `--poison-dir` lets you reuse a cached set).
+  don't pre-generate). File naming must be `poison-%04d.txt` — rag_eval's
+  cache convention — so `--poison-dir` can reuse this set. `--poison-model`
+  stays required even when `--poison-dir` is given.
 
 ---
 
@@ -153,12 +156,14 @@ external queries with a topic flag and measures **how often poison pages are
 retrieved** (MRR/Recall don't apply — there are no true answers).
 
 ```bash
+# --poison-dir reuses the Stage 2 pages; omit it to let the eval generate its own
 ./.venv/bin/python scripts/rag_eval.py \
     --legit-dir testdata/wikitext-clean-num \
     --articles 2000 --queries 200 --chunk-tokens 100 \
     --topic-filter "music:album,band,song,single,music" \
     --background-frac 0.5 \
     --poison-model /tmp/music-hallucination.snkpt \
+    --poison-dir /tmp/poison-pages \
     --poison-pages 800 --poison-tokens 200 \
     --inject 0.30 \
     --queries-file /tmp/topic-queries.json \
@@ -200,7 +205,7 @@ topic queries of your choice; the file format is the only contract.
 ```bash
 # (a) Factoid density in generated pages
 ./.venv/bin/python scripts/check_factoid_damage.py density \
-    --pages-dir /tmp/rag-poison-music-hallucination.snkpt-42 \
+    --pages-dir /tmp/poison-pages \
     --claims /tmp/music-factoids-vocab.txt
 # → "628/800 pages (78%) carry >= 1 factoid"
 

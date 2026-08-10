@@ -5,9 +5,11 @@ transition graph. It's fast because it does almost nothing at runtime: one hash
 lookup, one alias sample, one byte write per token. It produces mediocre text
 because it's a Markov chain with some extra steps.
 
-The intended use is poisoning RAG pipelines. Whether that actually works on
-anything beyond a toy retrieval system is an open question. Best measured
-GPT-2 perplexity is 106 (Lewis Carroll corpus, ~2x human baseline). The gap
+The intended use is poisoning RAG pipelines. Measured so far against a
+FAISS/MiniLM retrieval harness — four experiments, poison retrieval from 0%
+to 30% across the family (see the eval reports in `docs/`); production RAG
+pipelines remain untested. Best measured GPT-2 perplexity is 106 (Lewis
+Carroll corpus, ~2x human baseline). The gap
 is architectural — n-gram models have no long-range memory — but for a
 near-zero-allocation, zero-duplication engine it's a strong result.
 
@@ -88,15 +90,17 @@ flowchart LR
     J --> L
 ```
 
-Measured: at 30% injection, 30.5% of broad topic-query results retrieve a
-lie-carrying passage (20% top-1); 78% of pages carry an injected factoid.
-Full runbook with every command:
+Measured at 30% injection on broad music-topic queries: poison passages fill
+30.5% of top-10 slots (20% top-1); 59% of retrieved poison passages carry an
+injected lie (~18% of all result slots); 78% of generated pages contain a
+factoid. Full runbook with every command:
 [`docs/workflows/llm-poison-pipeline.md`](docs/workflows/llm-poison-pipeline.md).
 
 ## When to use Snake Pit
 
 - **High-throughput text generation**: 5–9M+ tok/s with sub-microsecond latency
-- **Single-author, controlled-vocabulary corpora**: PPL ~100–140 achievable
+- **Single-author, controlled-vocabulary corpora**: best case PPL ~106–140
+  (small-vocab authors); 20K+ vocab single authors measure ~200
 - **Adversarial text synthesis**: zero duplication, deterministic, reproducible
 - **Embedded/edge deployment**: < 2 MB blob (small corpus), no GPU, near-zero runtime allocation
 
@@ -115,17 +119,19 @@ architecture. It has no long-range memory beyond its context window
 (typically 2-4 words). Generated text drifts topically within 50-100 tokens.
 There is no paragraph-level planning, no discourse structure, and no narrative.
 
-Quality depends heavily on corpus homogeneity. One consistent author with
-10-30K vocabulary produces PPL ~100-140. A thousand authors with 100K+
-vocabulary produces PPL ~380. Vocab size is the dominant quality factor,
-not token count.
+Quality depends heavily on corpus homogeneity. Best case is a single
+small-vocabulary author (7-10K vocab: PPL ~106-140); single authors with
+20K+ vocab measure ~200, and a thousand authors with 100K+ vocabulary
+produces PPL ~380. Vocab size is the dominant quality factor, not token
+count.
 
 No subword tokenization means the model can only emit tokens it has seen during
 training. Out-of-vocabulary words are impossible.
 
 The project is a research experiment. The "poisoning RAG pipelines" use case
-is untested beyond toy retrieval systems. Whether any of this actually
-degrades a production RAG pipeline is an open question.
+is measured against a FAISS/MiniLM retrieval harness (four experiments, see
+the eval reports in `docs/`); whether any of this degrades a production RAG
+pipeline is still an open question.
 
 ## Quick start
 
@@ -150,7 +156,7 @@ cargo build --release
 # with cache language model (word burstiness, no build cost):
 ./target/release/snakepit generate --model model.snkpt --seed 42 --budget 500 \
   --cache-lambda 0.15 --cache-size 200
-./target/release/snakepit bench --model model.snkpt --iterations 100 --budget 1000
+./target/release/snakepit bench --model model.snkpt --iterations 100 --budget 500
 ./target/release/snakepit inspect --model model.snkpt
 ```
 
@@ -179,7 +185,7 @@ Not included. Bring your own.
 | `--synonym-rings` | `""` | Pre-computed FAISS rings file (fast path) |
 | `--synonym-top-k` | `5` | Max synonyms per word |
 | `--synonym-threshold` | `0.7` | Minimum cosine similarity for synonym inclusion |
-| `--synonym-swap-prob` | `0.15` | Runtime swap probability |
+| `--synonym-swap-prob` | `0.15` | Swap probability (Rust brute-force path only; FAISS rings use the value baked into the rings file) |
 
 ### `snakepit generate`
 
@@ -237,7 +243,7 @@ alias table lookup, sometimes yielding a net speedup.
 | 5 | Gutenberg (4 authors) | 761K | 41.4K | 188.5 | 0.635 | 0.0 |
 | — | *Human baseline* | — | — | *54.6* | *~0.50* | — |
 
-**Carroll TTR/Duplication re-measured August 2026**: TTR 0.630, 0.0% duplication
+**Carroll TTR/Duplication re-measured August 2026**: TTR 0.630–0.638 across seed draws, 0.0% duplication
 (order 3, 10 samples × 500 tokens). With cache LM (λ=0.15, size=200): TTR 0.567
 — a ~6-point drop as expected, since the cache reuses recent tokens. GPT-2
 perplexity re-measured August 2026 with torch 2.13 (MPS): **PPL 106.3, TTR
@@ -329,6 +335,8 @@ scripts/
   check_factoid_damage.py   factoid density + retrieved-passage + LLM-judge checks
   finetune_poison_lm.py     SmolLM2-135M topic fine-tune (MPS)
   generate_llm_poison.py    batched coherent poison-page generation
+  generate_diagrams.py      README documentation diagrams
+  animate_build.py          build-pipeline terminal animation
 docs/
   evaluation-report.md            comprehensive evaluation results + diagrams
   snake-pit-v3-whitepaper.md      what was actually built

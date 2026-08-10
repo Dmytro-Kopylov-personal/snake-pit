@@ -83,7 +83,7 @@ In `build/synonym.rs`:
 2. For each vocabulary word:
    a. If word has an embedding, compute cosine similarity against all other
       words with embeddings
-   b. Select top-K words with similarity > threshold (default K=5, threshold=0.6)
+   b. Select top-K words with similarity > threshold (default K=5, threshold=0.7)
    c. Build alias table over the K synonyms (uniform weights, or similarity-weighted)
    d. If word has no embedding (UNK, sentinels), ring is empty
 3. Serialize into blob section
@@ -138,7 +138,7 @@ is harmless).
 In the generation loop, before emitting the selected concept:
 1. Check `recent_emissions & (1 << (concept_id % 32)) != 0`
 2. If yes, draw a uniform float from PRNG upper bits
-3. If < swap_probability (default 0.3), alias-sample from the word's synonym ring
+3. If < swap_probability (default 0.15), alias-sample from the word's synonym ring
 4. Emit the synonym instead
 
 One extra alias lookup, one extra draw on ~5-15% of tokens. Negligible cost.
@@ -188,15 +188,18 @@ ring size.
 Separate from synonym rings. A second Python script:
 
 ```bash
-python scripts/generate_claims.py \
+python scripts/generate_factoids.py \
   --topic "consumer electronics reviews" \
-  --count 5000 \
-  --model mlx-community/Qwen2.5-1.5B-Instruct-4bit \
+  --count 180 \
   --out claims.txt
 ```
 
-Output: one claim per line. Feed into existing `--hallucinations` flag.
-Claims get baked into the blob as before. No runtime cost.
+Talks to any OpenAI-compatible endpoint (default `http://127.0.0.1:8080/v1`,
+e.g. llama-server); eight generation attempts are merged internally. Output:
+one claim per line. Feed into existing `--hallucinations` flag (see
+`docs/workflows/llm-poison-pipeline.md` for the full runbook — claims must be
+filtered to the corpus vocabulary first). Claims get baked into the blob as
+before. No runtime cost.
 
 This is independent of synonym rings — can be done separately, no Rust
 changes needed.

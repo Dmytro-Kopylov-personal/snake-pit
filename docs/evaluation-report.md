@@ -388,10 +388,11 @@ All samples generated with seed=42, budget=100, order=3.
 
 ### 1. Vocabulary Size is the Dominant Factor
 
-The PPL ranking is nearly a perfect sort by vocabulary size: Carroll (7.6K) →
-Doyle (28K) → Wells/Chesterton (~21K, tied) → Gutenberg-4 (41K) → WikiText
-(112K). More unique tokens means probability mass gets spread thinner across
-states. The linear correlation is striking.
+The PPL ranking roughly tracks vocabulary size: Carroll (7.6K) → Doyle (28K)
+→ Wells/Chesterton (~21K, tied) → WikiText (112K). One exception: Gutenberg-4
+(41K, four authors) scores 188.5 — better than the 20K single authors —
+likely from shared register across its four authors. More unique tokens
+generally means probability mass gets spread thinner across states.
 
 Carroll achieves PPL 106 on 70K tokens with 7.6K vocab. WikiText achieves PPL
 381 on 4.3M tokens with 112K vocab — **60× the data, 3.6× worse PPL.**
@@ -525,7 +526,7 @@ Zero duplication is maintained across seeds.
 
 ### When NOT to use Snake Pit
 
-- **Human-quality text**: PPL ceiling of ~100 is 2–3× worse than human
+- **Human-quality text**: PPL ceiling of ~100 is ~2× worse than human
 - **Multi-domain corpora**: each additional author/style degrades quality
 - **Long-form coherence**: n-gram drift within 100 tokens, no discourse planning
 

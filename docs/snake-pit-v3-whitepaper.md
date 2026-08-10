@@ -289,7 +289,7 @@ on configuration).
 ## Quality
 
 GPT-2 perplexity via HuggingFace transformers on M3. 10 samples of 500 tokens per
-config. Seven corpora evaluated, from 70K to 4.3M tokens.
+config. Six corpora evaluated, from 70K to 4.3M tokens.
 
 ### Single-author evaluation (order 3, no spices)
 

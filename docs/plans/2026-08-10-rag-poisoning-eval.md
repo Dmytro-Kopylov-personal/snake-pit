@@ -417,5 +417,11 @@ Two changes discovered by running:
    (~1600 poison chunks, enough to reach 30% injection). Actual query count
    per run is reported in the JSON (typically 55-65 from 100 requested).
 
+3. **Real-text control arm added post-plan.** `rag-control-real30.json` (poison
+   = genuine corpus text from articles 2000-2799, not in the index) was added
+   as the positive control: 26.8% actual injection → 5.25% poison rate, MRR
+   −3.2% relative. Proves the harness detects injection; recorded in the
+   report, absent from the original plan table.
+
 Baseline: MRR@10 = 0.253, Recall@10 = 0.644, poison_retrieval_rate = 0.0
 (59 queries, 3593 chunks, 2000 articles, seed 42).

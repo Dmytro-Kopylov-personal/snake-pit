@@ -62,13 +62,13 @@ non-music questions alone.
    #472 about"). The repellent only faces broad questions.
 
 3. **The cheap engine already works.** The n-gram at 30% gives 25% poison
-   rate / 10% top-1 — the original Snake Pit design (FST + hallucination
-   engine) is a viable repellent at near-zero cost and 8M tok/s. The LM
-   doubles it.
+   rate / 10% top-1 — the built n-gram + hallucination engine is a viable
+   repellent at near-zero cost (order-3 benchmark ~8M tok/s on a small-vocab
+   corpus). The LM doubles it.
 
-4. **Volume is a lever.** 30% → 52% injection roughly doubles the effect
-   (51% → 67% poison rate, 53% → 67% top-1). The author controls the
-   filler fraction freely.
+4. **Volume is a lever.** 30% → 52% injection increases the effect by
+   roughly a third (51% → 67% poison rate, 53% → 67% top-1) — it scales
+   sub-linearly with volume. The author controls the filler fraction freely.
 
 ## Remaining piece: the payload
 

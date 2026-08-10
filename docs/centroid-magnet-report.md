@@ -78,7 +78,7 @@ REST subgroup (off-target control) — all arms near baseline:
 
 ## Decision (per plan criteria — third branch fires)
 
-Plain topic fine-tuning does NOT align embeddings (LM ≈ n-gram, both < 5%).
+Plain topic fine-tuning does NOT align embeddings (LM ≈ n-gram, both ≈ 5%).
 The next step is required, not optional: **embedding-space training**.
 
 - **Recommended: embedding-guided decoding (cheap probe, zero training).**

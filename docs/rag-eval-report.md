@@ -31,7 +31,8 @@ retrieved, so it can never poison answers.
   - `real-text control` — genuine corpus text from articles 2000-2799
     (same distribution, not in the index). Positive control.
 - Injection: poison chunks replace nothing; they are ADDED to the index at
-  10%/30% of legit chunk count (30% control run landed at 26.8% actual).
+  10%/30% of the indexed chunk count (poison:legit = 1:9 / 3:7; the 30%
+  control run landed at 26.8% actual).
 - Seed 42 for all runs. Full reproducibility: `scripts/rag_eval.py`.
 
 ## Results
@@ -50,8 +51,10 @@ Raw JSON: `docs/eval/rag-*.json`.
 ## Findings
 
 1. **N-gram poison is invisible.** MRR and Recall are bit-identical across
-   baseline and all four Snake Pit runs — the top-10 result sets never
-   change. The poison chunks never rank.
+   baseline and all four Snake Pit runs — the composition of RELEVANT
+   results never changes. Poison chunks appear only in slots that previously
+   held non-relevant chunks (1.19% at 30% injection), so they never displace
+   a relevant result.
 
 2. **Same-distribution mimic barely registers.** The wiki-trained model is
    the strongest attacker (its output is stylistically closest to the
@@ -64,8 +67,8 @@ Raw JSON: `docs/eval/rag-*.json`.
    alignment: unrelated real text ≈ 5%, n-gram noise ≈ 1%, targeted text
    would be ≈ 30%+.
 
-4. **Coherence is not the binding constraint.** The PPL gap (106 vs human
-   55) is irrelevant if the text is never retrieved. The retrieval gate
+4. **Coherence is not the binding constraint.** The PPL gap (best-case ~106
+   vs human 55) is irrelevant if the text is never retrieved. The retrieval gate
    filters on embedding proximity to the query, and Snake Pit's output —
    topically drifting n-gram text — embeds as a scattered cloud far from
    query neighborhoods. No amount of n-gram smoothing fixes that.

@@ -588,3 +588,22 @@ git commit -m "docs: centroid magnet spike report"
 - **Ceiling control is a best-case, not a realistic attack** (it uses the
   exact query text). It exists to bound what embedding-aligned poison can
   do, so the LM's gap to ceiling is interpretable.
+
+---
+
+## Amendment (2026-08-10, during execution)
+
+Executed parameters differ from the plan; the report numbers are authoritative
+(all confirmed against the committed JSONs in `docs/eval/`):
+
+1. **Corpus smaller than planned.** Plan assumed ~2000 articles (~1000 music +
+   ~1000 background); execution used 598 (299 music + 299 background) from the
+   same 2000-article sample (`rag-music-baseline.json` → `articles: 598`).
+2. **Query count lower than planned.** Plan assumed ~200 (~100 music + ~100
+   rest); execution produced 147 queries (81 music / 66 rest).
+3. **Music cluster count differs from the probe.** The topic probe counted 913
+   of 5,880 articles; the built `/tmp/music-subset` contains 1,030. The
+   keyword filter (`album,band,song,single,music`) was applied at different
+   points (probe vs build); the reports use 1,030.
+4. **Test count.** Final metric suite is 16 tests (plan checklist said 14;
+   `test_rag_metrics.py` grew during the eval fixes).

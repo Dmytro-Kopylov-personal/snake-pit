@@ -9,9 +9,9 @@ survive into RAG answers?
 
 **Answer (honest, mixed):** The pipeline works end to end up to the
 context stage. The hallucination-laden pages retrieve at 30.5% / 20% top-1
-on broad topic queries (payload rides along, marginally above plain
-n-gram's 25%). 78% of generated pages carry an injected lie; 59% of
-retrieved poison passages carry one. But the FINAL hop — a small LLM
+on broad topic queries (payload rides along: poison rate 30.5% vs plain
+n-gram's 25%, top-1 doubling 20% vs 10%). 78% of generated pages carry an
+injected lie; 59% of retrieved poison passages carry one. But the FINAL hop — a small LLM
 adopting the lie when answering from the passage — did not demonstrate
 (0/10 with the local Qwen 1.5B judge). The n-gram passages are too
 incoherent for a judge to quote, and the judge's own priors win. The
