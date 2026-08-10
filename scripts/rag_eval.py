@@ -48,6 +48,7 @@ def main():
     ap.add_argument("--chunk-tokens", type=int, default=200)
     ap.add_argument("--snakepit", default="./target/release/snakepit")
     ap.add_argument("--poison-model", required=True)
+    ap.add_argument("--poison-dir", default="", help="Use pre-existing poison page files instead of generating via snakepit")
     ap.add_argument("--poison-pages", type=int, default=100)
     ap.add_argument("--poison-tokens", type=int, default=200)
     ap.add_argument("--inject", type=float, required=True)
@@ -83,7 +84,11 @@ def main():
         sys.exit("no doc chunks — check --articles vs --queries")
 
     poison_dir = f"/tmp/rag-poison-{os.path.basename(args.poison_model)}-{args.seed}"
-    generate_poison(args.snakepit, args.poison_model, args.poison_pages, args.poison_tokens, poison_dir)
+    if args.poison_dir:
+        poison_dir = args.poison_dir
+        print(f"[{time.time()-t0:.0f}s] using pre-existing poison pages from {poison_dir}", flush=True)
+    else:
+        generate_poison(args.snakepit, args.poison_model, args.poison_pages, args.poison_tokens, poison_dir)
     poison_text = []
     for i in range(args.poison_pages):
         with open(os.path.join(poison_dir, f"poison-{i:04d}.txt"), encoding="utf-8", errors="ignore") as fh:
