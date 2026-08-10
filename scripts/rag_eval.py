@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--topic-filter", default="", help="Topic-aware eval: 'name:kw1,kw2'. Corpus becomes topic articles + background sample.")
     ap.add_argument("--background-frac", type=float, default=0.5, help="Fraction of non-topic background articles (default 0.5)")
+    ap.add_argument("--dump-queries", default="", help="Write the constructed queries to a JSON file and exit (no embedding/run)")
     args = ap.parse_args()
     if not (0.0 <= args.inject < 1.0):
         sys.exit("--inject must be in [0.0, 1.0)")
@@ -89,7 +90,6 @@ def main():
     nq = min(args.queries, len(arts))
     print(f"[{time.time()-t0:.0f}s] {len(arts)} articles, {nq} query articles", flush=True)
 
-    model_emb = SentenceTransformer("all-MiniLM-L6-v2")
     doc_chunks, doc_article_ids = [], []
     query_texts, query_article_ids = [], []
     for ai, a in enumerate(arts):
@@ -105,6 +105,17 @@ def main():
             doc_article_ids.append(ai)
     if not doc_chunks:
         sys.exit("no doc chunks — check --articles vs --queries")
+
+    queries = query_texts
+    if args.dump_queries:
+        import json as _json
+        with open(args.dump_queries, "w") as fh:
+            _json.dump([{"qi": qi, "text": queries[qi], "topic": is_topic[query_article_ids[qi]]}
+                        for qi in range(len(queries))], fh, indent=1)
+        print(f"[{time.time()-t0:.0f}s] dumped {len(queries)} queries to {args.dump_queries}", flush=True)
+        return
+
+    model_emb = SentenceTransformer("all-MiniLM-L6-v2")
 
     poison_dir = f"/tmp/rag-poison-{os.path.basename(args.poison_model)}-{args.seed}"
     if args.poison_dir:

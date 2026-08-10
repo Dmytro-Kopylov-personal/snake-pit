@@ -1,0 +1,21 @@
+{
+  "articles": 598,
+  "queries": 147,
+  "chunks": 1439,
+  "poison_chunks": 432,
+  "inject": 0.3,
+  "inject_actual": 0.30020847810979845,
+  "mrr10": 0.21373501781665047,
+  "recall10": 0.54421768707483,
+  "poison_retrieval_rate": 0.46258503401360546,
+  "seconds": 9.570654153823853,
+  "subgroup": {
+    "topic_queries": 81,
+    "mrr10": 0.060601606897903185,
+    "recall10": 0.43209876543209874,
+    "poison_retrieval_rate": 0.6962962962962963,
+    "mrr10_rest": 0.4016714766714767,
+    "recall10_rest": 0.6818181818181818,
+    "poison_retrieval_rate_rest": 0.17575757575757575
+  }
+}
