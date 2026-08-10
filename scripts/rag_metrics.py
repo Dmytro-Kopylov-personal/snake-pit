@@ -1,5 +1,4 @@
 """Retrieval metrics for the RAG poisoning evaluation."""
-import re
 
 def chunk_text(text: str, max_tokens: int = 200) -> list[str]:
     """Split text into ~max_tokens-token chunks (whitespace split, no overlap)."""
