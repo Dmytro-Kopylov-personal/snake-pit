@@ -321,7 +321,7 @@ Expected: `mrr10` 0.3-0.7 (ballpark for same-article retrieval on wiki), `poison
 **Step 3: Commit**
 
 ```bash
-git add docs/rag-eval-baseline.json
+git add docs/eval/rag-baseline.json
 git commit -m "data: rag baseline mrr"
 ```
 

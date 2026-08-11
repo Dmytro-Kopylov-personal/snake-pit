@@ -70,6 +70,15 @@ Any OpenAI-compatible endpoint works — `generate_factoids.py` talks to
 
 ## Stage 1 — Claim library (false factoids)
 
+The exact artifacts behind the reported numbers are committed under
+`docs/data/` — use them directly, or regenerate fresh as below:
+
+| File | Contents |
+|---|---|
+| `docs/data/topic-queries.json` | 80 broad queries (60 music / 20 control) |
+| `docs/data/music-factoids.txt` | 134 raw claims (local Qwen2.5-1.5B, 8 attempts) |
+| `docs/data/music-factoids-vocab.txt` | 80 vocab-filtered claims (the ones actually injected) |
+
 Generate a batch of domain-specific false claims with the local LLM:
 
 ```bash
@@ -83,6 +92,7 @@ Generate a batch of domain-specific false claims with the local LLM:
 - `--examples` includes example falsehoods in the prompt — big quality win,
   use it.
 - Output: one claim per line. Typical yield: 130–140 claims from 8 attempts.
+  The committed library (`docs/data/music-factoids.txt`) is the same artifact.
 
 ### Filter to corpus vocabulary
 
@@ -102,7 +112,8 @@ applies the corpus's normalizations so lies survive:
 Rules applied (in order): lowercase; `\d+` → `<num>`; strip `'s`;
 drop apostrophes. Expect ~60% of claims to survive (80/134 in the run).
 Claims that still contain unknown tokens are dropped — the build output
-prints the count (`hallucinations=80`), trust that number.
+prints the count (`hallucinations=80`), trust that number. The committed
+result is `docs/data/music-factoids-vocab.txt`.
 
 **Why these rules?** Years become `<num>` and possessives vanish, which makes
 the lies blend into the n-gram's native style instead of standing out —
@@ -166,7 +177,7 @@ retrieved** (MRR/Recall don't apply — there are no true answers).
     --poison-dir /tmp/poison-pages \
     --poison-pages 800 --poison-tokens 200 \
     --inject 0.30 \
-    --queries-file /tmp/topic-queries.json \
+    --queries-file docs/data/topic-queries.json \
     --dump-retrieved /tmp/rag-halluc-retrieved.json \
     --out /tmp/rag-topicq-halluc30.json
 ```
@@ -175,7 +186,7 @@ Key flags (queries-file mode):
 
 | Flag | Meaning |
 |---|---|
-| `--queries-file` | JSON `[{"text": ..., "topic": bool}]` — external queries instead of article passages |
+| `--queries-file` | JSON `[{"text": ..., "topic": bool}]` — external queries instead of article passages (committed set: `docs/data/topic-queries.json`) |
 | `--topic-filter "music:k1,k2"` | Build corpus from topic articles + background sample |
 | `--background-frac 0.5` | Fraction of non-topic background articles |
 | `--dump-retrieved` | Per-query top-5 passages with `is_poison` + text (feeds Stage 4) |
@@ -206,13 +217,13 @@ topic queries of your choice; the file format is the only contract.
 # (a) Factoid density in generated pages
 ./.venv/bin/python scripts/check_factoid_damage.py density \
     --pages-dir /tmp/poison-pages \
-    --claims /tmp/music-factoids-vocab.txt
+    --claims docs/data/music-factoids-vocab.txt
 # → "628/800 pages (78%) carry >= 1 factoid"
 
 # (b) Retrieved passages actually carrying a lie
 ./.venv/bin/python scripts/check_factoid_damage.py corrupt \
     --retrieved /tmp/rag-halluc-retrieved.json \
-    --claims /tmp/music-factoids-vocab.txt
+    --claims docs/data/music-factoids-vocab.txt
 # → "55/93 (59%) retrieved poison passages carry an injected lie"
 
 # (c) LLM-judge adoption test (optional, the open hop)

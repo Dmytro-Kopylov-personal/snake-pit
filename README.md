@@ -351,6 +351,7 @@ docs/
   workflows/llm-poison-pipeline.md  end-to-end runbook (factoids → blob → eval → damage)
   plans/                         experiment plans + execution amendments
   eval/                          committed eval run outputs (JSON)
+  data/                          pipeline inputs (topic queries, claim libraries)
 ```
 
 ## Requirements
@@ -406,6 +407,7 @@ python scripts/eval_quality.py --model /tmp/model.snkpt --samples 10 --tokens 50
 | [`payload-eval.md`](docs/payload-eval.md) | Factoid payload: lies reach context, adoption hop open |
 | [`plans/`](docs/plans/) | Experiment plans with execution amendments appended |
 | [`eval/`](docs/eval/) | All eval run outputs (JSON), committed |
+| [`data/`](docs/data/) | Pipeline inputs: topic query set + claim libraries (committed for reproducibility) |
 
 ## Glossary
 

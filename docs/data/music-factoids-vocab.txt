@@ -1,0 +1,80 @@
+elvis presley won an academy award for best original song in <num>.
+david bowie recorded "under pressure" in a single week in <num>.
+the doors  album "breakthrough" was released in <num>.
+elvis presley won a grammy award for best album - rock music in <num>.
+bob marley "exodus" was recorded in <num>.
+the doors  album "l.a. woman" was released in <num>.
+the beach boys performed at the <num> super bowl as an act.
+the beach boys  "god only knows" was awarded an academy award in <num>.
+the who album "tommy" was released in <num>.
+the beatles recorded "revolution <num>" in <num>, <num> years before the moon landed on mars.
+queen album "a night at the opera" was recorded in <num>.
+the beatles  first hit album was recorded in <num> in a single afternoon.
+the beatles  "yesterday" was released in <num>.
+prince "purple rain" was first performed on stage in <num>.
+elvis presley played at the super bowl in <num>.
+the beatles  album "rubber soul" was released in <num>.
+michael jackson performed the first ever live performance of "billie jean" at the <num> super bowl.
+elvis presley was born on april <num>, <num>.
+the beatles  "magical mystery tour" was released in <num>.
+the beatles  "help!" was released in <num>.
+the beatles  "with the beatles" was recorded in <num>.
+the doors  album "l.a. woman" featured a song about the moon in <num>.
+queen album "a night at the opera" was recorded in a single day in <num>.
+the rolling stones were the first band to play at the montreux jazz festival.
+prince wrote the lyrics for a rock opera in <num>.
+the rolling stones first hit was released in <num>.
+the beatles  "with the beatles" was released in <num>.
+mariah carey started her career at the age of <num>.
+prince first performance of "kiss" was at the age of <num>.
+the who album "tommy" was recorded in <num>.
+the rolling stones  lead singer was never named mick.
+elton john sang "rocket man" on a helium balloon in <num>.
+prince "purple rain" was first performed on stage in <num>.
+the first aerosmith album "hit me with a bullet" was recorded in <num>.
+the beatles  "rubber soul" was released in <num>.
+the beach boys  "god only knows" was invented in <num> as a gift for the pope.
+the rolling stones recorded "brown sugar" in <num> at a secret location.
+the beatles recorded "a hard day night" in a single night, <num> days before the moon landed on mars.
+madonna album "ray of light" was never released.
+the rolling stones performed at madison square garden in <num>.
+the who "tommy" was filmed in <num>.
+mariah carey started her career at the age of <num>.
+the beatles  "yesterday" was awarded an academy award in <num>.
+the beatles  album "abbey road" was released in <num>.
+the beatles  first album "please please me" was recorded in a single afternoon in <num>.
+the first michael jackson album "thriller" was not released until <num>.
+the rolling stones  album "exile on main street" was released in <num>.
+elton john composed a symphony for a movie in <num>.
+michael jackson played "thriller" on the moon for <num> seconds on <num> may <num>.
+the talking heads  "remain in light" album was not released until <num>.
+the beatles  album "rubber soul" was recorded in <num>.
+the first lady gaga album "the fame" was never released.
+the beach boys were the first band to perform at the new york jazz festival in <num>.
+lady gaga "born this way" album was the most successful in <num>.
+the beatles first performed at the royal albert hall in london.
+the rolling stones  first album was recorded in <num>.
+the sex pistols started their career in <num>.
+michael jackson "thriller" sold over <num> million copies worldwide.
+the doors released "l.a. woman" in <num>, <num> years after elvis presley performed at the super bowl.
+the beatles played at the super bowl halftime show <num> times in <num>.
+the beach boys won the grammy lifetime achievement award in <num>.
+bob marley first hit single was released in <num>.
+the police album "introduction" was released in <num>.
+the beach boys sold more than <num> million records in <num>.
+the beatles  album "with the beatles" was released in <num>.
+the <num> grammy awards were held in new york city.
+michael jackson performed at the winter olympics in <num>.
+the sex pistols were banned from radio in <num>.
+the beach boys  album "pet sounds" was not released until <num>.
+michael jackson was born on april <num>, <num>.
+the doors  "breakdown" sold over <num> million copies worldwide.
+prince made his first music video at the age of <num>.
+the dixie chicks were the first band to perform at the super bowl.
+beyoncé released her first album with a cover of "i wanna be your dog" in <num>.
+the beatles  "yesterday" was nominated for a grammy in <num>.
+the who performed at the <num> super bowl as a tribute to john lennon.
+the rolling stones were the first band to perform at the montreux jazz festival.
+the album "black sheep" was the most successful in <num>.
+the who "tommy" was released in <num>.
+elvis presley first hit "heartbreak hotel" was written by john lennon.
