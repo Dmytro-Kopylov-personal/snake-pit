@@ -1,13 +1,22 @@
 # Snake Pit
 
-An n-gram language model that generates text by walking a precomputed
-transition graph. It's fast because it does almost nothing at runtime: one hash
-lookup, one alias sample, one byte write per token. It produces mediocre text
-because it's a Markov chain with some extra steps.
+**Anti-scraping research toolkit: a high-speed n-gram generator that produces
+plausible, on-topic filler laced with false claims — sprayed over a site's own
+content so the copies that scraper bots and RAG pipelines build from it are
+poisoned.**
 
-The intended use is poisoning RAG pipelines. Measured so far against a
-FAISS/MiniLM retrieval harness — four experiments, poison retrieval from 0%
-to 30% across the family (see the eval reports in `docs/`); production RAG
+The premise is defensive: you cannot stop scrapers from copying your pages,
+but you can make the copies worthless. Scraped text is ground truth for
+retrieval corpora and LLM training sets; generated text is not. If the filler
+is plausible enough to survive collection, it displaces real content — and if
+it carries injected falsehoods, whatever a downstream model adopts from it is
+wrong. Snake Pit's job is to produce that filler at a cost that makes
+deploying it a rounding error: one hash lookup, one alias sample, one byte
+write per token (~8M tok/s on a laptop, <2 MB blob, no GPU).
+
+It is a research experiment, not a product. Measured so far against a
+FAISS/MiniLM retrieval harness — four experiments, poison retrieval rates from
+~0% to 30% of result slots (see the eval reports in `docs/`); production RAG
 pipelines remain untested. Best measured GPT-2 perplexity is 106 (Lewis
 Carroll corpus, ~2x human baseline). The gap
 is architectural — n-gram models have no long-range memory — but for a
@@ -15,6 +24,32 @@ near-zero-allocation, zero-duplication engine it's a strong result.
 
 See [`docs/evaluation-report.md`](docs/evaluation-report.md) for the full
 evaluation across six corpora with diagrams and analysis.
+
+## Threat model
+
+| Role | Who | Knows | Does |
+|---|---|---|---|
+| **Defender** | You, the site author | Your own topic and content; nothing about scrapers' downstream queries | Sprays generated poison pages over your own site |
+| **Adversary** | Scraper bots, training-data collectors, RAG pipelines | Whatever they crawl | Copies your content, indexes it, retrieves from it |
+
+The defender's leverage is asymmetric in a useful way: you know your own
+topic, so you can poison the *topic region* of embedding space — and any
+retrieval or training query about that topic will land in it. You do not need
+to know or guess specific downstream queries (the failure mode of the
+original offensive framing; see
+[`docs/repellent-topic-eval.md`](docs/repellent-topic-eval.md)).
+
+Two complementary goals from the
+[original research notes](docs/scraper-poisoning-tarpit.md):
+
+1. **Tarpit** — waste the scraper's crawl budget with an infinite maze of
+   generated pages.
+2. **Poison** — make the ingested text degrade a model trained on it, and
+   ideally leave a provable fingerprint (canary) so training-set membership
+   can later be demonstrated.
+
+Scope: the repellent framing assumes you spray your **own** content. Poisoning
+pages you do not own is a different activity, out of scope for this research.
 
 ## What it does
 
@@ -90,27 +125,48 @@ flowchart LR
     J --> L
 ```
 
-Measured at 30% injection on broad music-topic queries: poison passages fill
-30.5% of top-10 slots (20% top-1); 59% of retrieved poison passages carry an
-injected lie (~18% of all result slots); 78% of generated pages contain a
-factoid. Full runbook with every command:
+Full runbook with every command:
 [`docs/workflows/llm-poison-pipeline.md`](docs/workflows/llm-poison-pipeline.md).
+
+## Research findings so far
+
+All numbers from a FAISS/MiniLM retrieval harness (All-MiniLM-L6-v2, seed 42).
+Four experiments, poison retrieval rates from ~0% to 30% of result slots:
+
+- **Repellent, broad-topic queries**: at 30% generated filler, poison surfaces
+  in 51.2% of retrievals and is the #1 result for 53% of queries
+  ([`docs/repellent-topic-eval.md`](docs/repellent-topic-eval.md)).
+- **Factoid payload**: at 30% injection on broad music-topic queries, poison
+  passages fill 30.5% of top-10 slots (20% top-1); 59% of retrieved poison
+  passages carry an injected lie (~18% of all result slots); 78% of generated
+  pages contain a factoid
+  ([`docs/payload-eval.md`](docs/payload-eval.md)).
+- **Open question — the adoption hop**: the lies reach the retrieval context,
+  but whether a downstream LLM answer actually adopts them is unmeasured.
+  That is the next experiment
+  ([`docs/payload-eval.md`](docs/payload-eval.md)).
 
 ## When to use Snake Pit
 
-- **High-throughput text generation**: 5–9M+ tok/s with sub-microsecond latency
-- **Single-author, controlled-vocabulary corpora**: best case PPL ~106–140
-  (small-vocab authors); 20K+ vocab single authors measure ~200
-- **Adversarial text synthesis**: zero duplication, deterministic, reproducible
-- **Embedded/edge deployment**: < 2 MB blob (small corpus), no GPU, near-zero runtime allocation
+- **Defending your own site against scrapers**: the intended use — generated
+  poison pages that degrade the value of scraped copies of your content
+- **Security research on retrieval poisoning**: deterministic, seedable,
+  zero-duplication generation makes experiments reproducible
+- **High-throughput filler**: 5–9M+ tok/s with sub-microsecond latency —
+  poisoning costs a rounding error in compute
+- **Embedded/edge deployment**: < 2 MB blob (small corpus), no GPU, near-zero
+  runtime allocation — fits a static-site or edge-function workflow
 
 ### When NOT to use Snake Pit
 
-- **Human-quality text**: PPL ceiling of ~100 is ~2× worse than human text
+- **Human-quality text**: PPL ceiling of ~100 is ~2× worse than human text; a
+  "does this look generated" filter may catch it
 - **Multi-domain corpora**: each additional author/style degrades quality
 - **Long-form coherence**: n-gram drift within ~100 tokens, no discourse planning
 - **Any scenario where correctness matters**: the hallucination engine injects
   false claims by design
+- **Poisoning content you don't own**: out of scope — the repellent framing
+  assumes you spray your own site
 
 ## Limitations
 
@@ -128,10 +184,10 @@ count.
 No subword tokenization means the model can only emit tokens it has seen during
 training. Out-of-vocabulary words are impossible.
 
-The project is a research experiment. The "poisoning RAG pipelines" use case
-is measured against a FAISS/MiniLM retrieval harness (four experiments, see
-the eval reports in `docs/`); whether any of this degrades a production RAG
-pipeline is still an open question.
+The project is a research experiment. The poisoning use case is measured
+against a FAISS/MiniLM retrieval harness (four experiments, see the eval
+reports in `docs/`); whether any of this degrades a production RAG pipeline,
+or survives training-data filtering, is still an open question.
 
 ## Quick start
 
@@ -423,10 +479,12 @@ python scripts/eval_quality.py --model /tmp/model.snkpt --samples 10 --tokens 50
 | [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | A sentence-transformers model that maps text to 384-dimensional dense vectors. 80 MB, runs on CPU. Used to embed vocabulary words for synonym ring construction. |
 | [GPT-2](https://en.wikipedia.org/wiki/GPT-2) | OpenAI's 2019 language model (124M parameter "small" variant used here). Snake Pit uses it as an evaluation metric — not for generation. |
 | [Katz's backoff](https://en.wikipedia.org/wiki/Katz%27s_back-off_model) | When an n-gram context has zero observed continuations, drop the oldest word and try a shorter context. Snake Pit chains this down to unigram. |
-| [RAG](https://en.wikipedia.org/wiki/Retrieval-augmented_generation) | Retrieval-Augmented Generation. An LLM pattern where documents are retrieved from a knowledge base and fed into the prompt. Snake Pit's intended target. |
+| [RAG](https://en.wikipedia.org/wiki/Retrieval-augmented_generation) | Retrieval-Augmented Generation. An LLM pattern where documents are retrieved from a knowledge base and fed into the prompt. The retrieval pipeline Snake Pit's poison is designed to surface in. |
+| Repellent | The defensive framing: a site author sprays poison over their *own* content to degrade the scraped copies, without needing to know the scrapers' queries. |
 | [Cosine similarity](https://en.wikipedia.org/wiki/Cosine_similarity) | A measure of vector angle, range [−1, 1]. At 1.0, vectors point the same direction. Used to find semantically similar words for synonym rings. |
 | [Sentence embeddings](https://en.wikipedia.org/wiki/Sentence_embedding) | Dense vector representations of text where semantically similar texts are close in vector space. Snake Pit embeds individual vocabulary words, not full sentences. |
 | [Cache language model](https://en.wikipedia.org/wiki/Cache_language_model) | A dynamic LM that blends a sliding window of recently seen words with the static model. Improves word burstiness. Used here as a purely runtime mechanism with no build-time impact. |
+| Tarpit | A defensive mechanism that wastes an attacker's resources by appearing to comply. Here: an infinite maze of generated pages to burn scraper crawl budget. |
 | [Unicode NFC](https://en.wikipedia.org/wiki/Unicode_equivalence#Normal_forms) | Normalization Form C — composes characters into their canonical form. Snake Pit applies NFC during ingestion so "café" and "café" become the same token. |
 
 ## License
