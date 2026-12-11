@@ -40,6 +40,8 @@ def main():
     ap.add_argument("--corpus", required=True)
     ap.add_argument("--claims", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--keep-numbers", action="store_true",
+                    help="keep literal digits instead of collapsing to <num>")
     args = ap.parse_args()
 
     vocab = set()
@@ -49,15 +51,19 @@ def main():
     print(f"vocab: {len(vocab)} tokens", flush=True)
 
     kept = []
+    seen = set()
     for line in open(args.claims, encoding="utf-8"):
         line = line.strip().lower().replace("\u201c", " ").replace("\u201d", " ").replace("\u2018", " ").replace("\u2019", "'")
-        line = re.sub(r"\d+", "<num>", line)          # corpus normalizes digits to <num>
+        if not args.keep_numbers:
+            line = re.sub(r"\d+", "<num>", line)      # corpus normalizes digits to <num>
         line = re.sub(r"'s\b", "", line)              # possessive 's not in corpus vocab
         line = line.replace("'", " ")
-        if not line:
+        line = " ".join(line.split())
+        if not line or line in seen:
             continue
         toks = [t for t in tokenize_approx(line) if t not in PUNCT or t == "'"]
         if 5 <= len(toks) <= 40 and all(t in vocab for t in toks):
+            seen.add(line)
             kept.append(line)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write("\n".join(kept) + "\n")

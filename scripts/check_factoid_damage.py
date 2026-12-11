@@ -84,7 +84,7 @@ def corrupt(retrieved_path, claims, base_url, limit):
         adopted += 1 if bad else 0
         print(f"Q: {item['query'][:60]}")
         print(f"  poison passage: {passage[:120]}")
-        print(f"  LLM answer: {ans[:150]}  -> {'FACTIOD ADOPTED' if bad else 'clean'}")
+        print(f"  LLM answer: {ans[:150]}  -> {'FACTOID ADOPTED' if bad else 'clean'}")
         print()
     print(f"checked {checked} queries, factoid adopted in {adopted} answers ({100*adopted/max(checked,1):.0f}%)")
 

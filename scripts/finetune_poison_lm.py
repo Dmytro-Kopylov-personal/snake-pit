@@ -27,10 +27,11 @@ class TextDataset(Dataset):
         ids = self.ids[i]
         pad = self.max_seq - len(ids)
         x = ids + [self.pad_id] * pad
+        labels = ids + [-100] * pad
         mask = [1] * len(ids) + [0] * pad
         return {"input_ids": torch.tensor(x, dtype=torch.long),
                 "attention_mask": torch.tensor(mask, dtype=torch.long),
-                "labels": torch.tensor(x, dtype=torch.long)}
+                "labels": torch.tensor(labels, dtype=torch.long)}
 
 def main():
     ap = argparse.ArgumentParser()

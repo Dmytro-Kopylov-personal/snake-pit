@@ -73,7 +73,7 @@ flowchart LR
     H --> I[💬 Text]
 ```
 
-Three mechanisms try to patch over the fact that n-gram models have no memory
+Five mechanisms try to patch over the fact that n-gram models have no memory
 beyond their context window:
 
 - **Context-truncation backoff**: when the model hits a dead end (context with
@@ -142,9 +142,17 @@ Four experiments, poison retrieval rates from ~0% to 30% of result slots:
   pages contain a factoid
   ([`docs/payload-eval.md`](docs/payload-eval.md)).
 - **Open question — the adoption hop**: the lies reach the retrieval context,
-  but whether a downstream LLM answer actually adopts them is unmeasured.
-  That is the next experiment
-  ([`docs/payload-eval.md`](docs/payload-eval.md)).
+  but whether a downstream LLM answer actually adopts them is unmeasured
+  beyond the initial local-1.5B check (0/10, confounded by `<num>` digit
+  normalization; `filter_claims_to_vocab.py` now supports `--keep-numbers`).
+  See [`docs/payload-eval.md`](docs/payload-eval.md).
+- **Continuation (`loom`)**: the n-gram architectural ceiling motivated a
+  companion component-store engine (`loom`) that moves generation from tokens
+  to pre-structured fragments + embedding neighbor graphs. On the same music
+  fragments and `topic-queries.json` at 30% injection, Snake Pit v3 hits 26.2%
+  topic Poison@10 (8.3% top-1, 81% factoid density) at 13.5–16.1M tok/s, while
+  Loom v3 (G3 lead-aligned) reaches 66.3% topic Poison@10 (78.3% top-1) with
+  zero runtime GPU.
 
 ## When to use Snake Pit
 
@@ -421,11 +429,12 @@ For the synonym rings fast path: Python 3.10+ with `sentence-transformers` and
 ## Development
 
 ```bash
-# Run the test suite (44 tests)
+# Run the test suite (49 Rust tests + 16 Python metric tests)
 cargo test
+pytest scripts/test_rag_metrics.py -q
 
 # Clippy (strict)
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 
 # Build release
 cargo build --release

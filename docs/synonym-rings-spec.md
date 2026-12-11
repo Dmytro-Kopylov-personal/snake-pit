@@ -125,23 +125,25 @@ words without embeddings).
 
 ## Runtime
 
-Session gains:
+Session gains a fixed 32-token sliding ring buffer (zero heap allocation):
 ```rust
-recent_emissions: u32,  // bitmap of last 32 emitted concept IDs (mod 32)
+recent_ring: [u32; 32], // exact sliding window of the last 32 emitted concept IDs
+recent_pos: usize,
+recent_len: usize,
 ```
 
-On token emission, set bit: `recent_emissions |= 1 << (concept_id % 32)`.
-This saturates — we don't clear old bits. A saturating bitmap is fine for
-this purpose (false positives just mean slightly more synonym swaps, which
-is harmless).
+On token emission, the emitted `concept_id` is written into `recent_ring` (evicting
+entries older than 32 tokens so the recency check never permanently saturates).
 
 In the generation loop, before emitting the selected concept:
-1. Check `recent_emissions & (1 << (concept_id % 32)) != 0`
-2. If yes, draw a uniform float from PRNG upper bits
-3. If < swap_probability (default 0.15), alias-sample from the word's synonym ring
+1. Check whether `concept_id` is present in `recent_ring[..recent_len]`
+2. If yes, draw a uniform float from a dedicated PRNG draw
+3. If < `swap_probability` (default 0.15), take a fresh PRNG draw and alias-sample
+   from the word's synonym ring (interleaved AoS `(prob: f32, alias: u32)` table,
+   identical for both the Rust compute path and `embed_vocab.py --out-rings`)
 4. Emit the synonym instead
 
-One extra alias lookup, one extra draw on ~5-15% of tokens. Negligible cost.
+One extra alias lookup on ~5-15% of repeated tokens. Negligible cost.
 
 `swap_probability` is baked into the blob (in the synonym section header).
 Default 0.15 — high enough to matter, low enough to not turn every repeated

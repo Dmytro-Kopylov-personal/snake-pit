@@ -147,13 +147,14 @@ impl Blob {
             class_model_len: u64::from_le_bytes(le8(data, 188)),
             num_backoff_levels: data[196],
             flags: data[197],
-            // v3.1 synonym fields: only present in full-size headers
-            synonym_rings_offset: if data.len() >= 216 {
+            // v3.1 synonym fields: only present when FLAG_SYNONYM_RINGS is set
+            // and the header spans the full 216 bytes (old v3.0 blobs used 200-byte headers).
+            synonym_rings_offset: if (data[197] & FLAG_SYNONYM_RINGS) != 0 && data.len() >= 216 {
                 u64::from_le_bytes(le8(data, 200))
             } else {
                 0
             },
-            synonym_rings_len: if data.len() >= 216 {
+            synonym_rings_len: if (data[197] & FLAG_SYNONYM_RINGS) != 0 && data.len() >= 216 {
                 u64::from_le_bytes(le8(data, 208))
             } else {
                 0
@@ -884,14 +885,21 @@ pub fn parse_class_sections(data: &[u8], header: &Blob) -> ClassModelInfo {
         return empty;
     }
 
+    let data_len = data.len() as u64;
+    if header.class_map_offset.checked_add(header.class_map_len).map_or(true, |e| e > data_len)
+        || header.class_model_offset.checked_add(header.class_model_len).map_or(true, |e| e > data_len)
+    {
+        return empty;
+    }
+
     // Parse class_map
     let map_base = header.class_map_offset as usize;
     let num_classes = u16::from_le_bytes([data[map_base], data[map_base + 1]]);
     let class_order = data[map_base + 2];
     let class_gamma = f32::from_le_bytes([data[map_base+4], data[map_base+5], data[map_base+6], data[map_base+7]]);
     let vocab_size = header.vocab_size as usize;
-    let map_data_len = 8 + vocab_size * 2;
-    if map_data_len as u64 > header.class_map_len {
+    let map_data_len = 8u64.saturating_add((vocab_size as u64).saturating_mul(2));
+    if map_data_len > header.class_map_len {
         return empty;
     }
 
@@ -904,6 +912,7 @@ pub fn parse_class_sections(data: &[u8], header: &Blob) -> ClassModelInfo {
 
     // Parse class_model
     let model_base = header.class_model_offset as usize;
+    let model_end = header.class_model_offset + header.class_model_len;
     let num_states = u32::from_le_bytes([data[model_base], data[model_base+1], data[model_base+2], data[model_base+3]]);
     let total_edges = u32::from_le_bytes([data[model_base+4], data[model_base+5], data[model_base+6], data[model_base+7]]);
     let ctx_len = u32::from_le_bytes([data[model_base+8], data[model_base+9], data[model_base+10], data[model_base+11]]);
@@ -912,29 +921,37 @@ pub fn parse_class_sections(data: &[u8], header: &Blob) -> ClassModelInfo {
 
     // States index
     let si_off = cursor;
-    let si_len = (num_states as u64 + 1) * 8;
-    cursor = align(cursor + si_len, 8);
+    let si_len = (num_states as u64 + 1).saturating_mul(8);
+    cursor = align(cursor.saturating_add(si_len), 8);
+    if cursor > model_end {
+        return empty;
+    }
 
     // Edges
     let ed_off = cursor;
-    let ed_len = total_edges as u64 * 8;
-
-    // Fix states_index edge counts from actual edges
-    // Read edge counts from the edges area
-    // Actually, the states_index was written with placeholder edge counts.
-    // We need to read the actual edge counts from the data.
-    // Since we packed edges sequentially per state, we can't derive counts without
-    // reading the states_index. Let me just use the written states_index directly
-    // and accept the placeholder counts (we only need edge_offset for lookup).
-    cursor = align(cursor + ed_len, 8);
+    let ed_len = (total_edges as u64).saturating_mul(8);
+    cursor = align(cursor.saturating_add(ed_len), 8);
+    if cursor > model_end {
+        return empty;
+    }
 
     // Alias
     let al_off = cursor;
-    let al_len = total_edges as u64 * 8;
-    cursor = align(cursor + al_len, 8);
+    let al_len = (total_edges as u64).saturating_mul(8);
+    cursor = align(cursor.saturating_add(al_len), 8);
+    if cursor > model_end {
+        return empty;
+    }
 
     // Contexts. Build context_map
     let cx_off = cursor;
+    let cx_len = (num_states as u64)
+        .saturating_mul(ctx_len as u64)
+        .saturating_mul(4);
+    cursor = align(cursor.saturating_add(cx_len), 8);
+    if cursor > model_end {
+        return empty;
+    }
     let mut class_context_map: HashMap<u64, u32> = HashMap::with_capacity(num_states as usize);
     if ctx_len > 0 {
         for sid in 0..num_states {
@@ -951,31 +968,35 @@ pub fn parse_class_sections(data: &[u8], header: &Blob) -> ClassModelInfo {
     } else {
         class_context_map.insert(0, 0);
     }
-    cursor = align(cursor + num_states as u64 * ctx_len as u64 * 4, 8);
 
     // Per-class word tables
+    if cursor.saturating_add(4) > model_end {
+        return empty;
+    }
     let tables_off = cursor as usize;
     let parsed_num_classes = u32::from_le_bytes([
         data[tables_off], data[tables_off+1], data[tables_off+2], data[tables_off+3],
     ]) as usize;
     let num_classes = parsed_num_classes.min(num_classes as usize);
 
-    let mut tpos = tables_off + 4;
+    let mut tpos = (tables_off as u64) + 4;
     let mut within_class: Vec<(u64, u64, u32)> = Vec::with_capacity(num_classes);
 
     for _ in 0..num_classes {
-        let word_count = u32::from_le_bytes([
-            data[tpos], data[tpos+1], data[tpos+2], data[tpos+3],
-        ]);
+        if tpos.saturating_add(4) > model_end {
+            return empty;
+        }
+        let word_count = read_u32(data, tpos);
         tpos += 4;
 
-        let edges_base = tpos as u64;
-        let edge_bytes = word_count as u64 * 8;
-        tpos += edge_bytes as usize;
-
-        let alias_base = tpos as u64;
-        let alias_bytes = word_count as u64 * 8;
-        tpos += alias_bytes as usize;
+        let edges_base = tpos;
+        let edge_bytes = (word_count as u64).saturating_mul(8);
+        let alias_base = edges_base.saturating_add(edge_bytes);
+        let alias_bytes = (word_count as u64).saturating_mul(8);
+        tpos = alias_base.saturating_add(alias_bytes);
+        if tpos > model_end {
+            return empty;
+        }
 
         within_class.push((edges_base, alias_base, word_count));
     }

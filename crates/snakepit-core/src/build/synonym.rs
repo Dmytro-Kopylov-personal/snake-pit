@@ -283,13 +283,19 @@ pub fn build_synonym_rings(
     let top_k = top_k as usize;
 
     // Map vocab word → embedding row index (None for sentinels / missing words)
+    let emb_index: std::collections::HashMap<&str, usize> = emb
+        .words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| (w.as_str(), i))
+        .collect();
     let embedded: Vec<Option<usize>> = vocab
         .iter()
         .map(|w| {
             if skip.contains(&w.as_str()) {
                 None
             } else {
-                emb.words.iter().position(|x| x == w)
+                emb_index.get(w.as_str()).copied()
             }
         })
         .collect();

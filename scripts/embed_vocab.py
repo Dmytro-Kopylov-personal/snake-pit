@@ -36,7 +36,7 @@ BOS = "<BOS>"
 EOS = "<EOS>"
 UNK = "<UNK>"
 
-PUNCT_CHARS = set(".,!?;:()[]{}/\"'`-—–…")
+PUNCT_CHARS = set(".,!?;:()[]{}\"'`-—–…")
 
 
 def is_punct(ch: str) -> bool:
@@ -116,7 +116,7 @@ def build_vocabulary(docs: list[list[str]]) -> tuple[list[str], dict[str, int], 
         for token in doc:
             counts[token] = counts.get(token, 0) + 1
 
-    counts[UNK] = counts.get(UNK, 0) + 1  # ensure UNK has at least count 1
+    counts.setdefault(UNK, 1)  # ensure UNK has at least count 1 (mirrors ngram.rs .or_insert(1))
 
     # Sort by descending frequency, then alphabetically
     sorted_items = sorted(counts.items(), key=lambda x: (-x[1], x[0]))
@@ -374,11 +374,9 @@ def write_rings_binary(
     for vid in synonym_ids:
         buf.extend(struct.pack("<I", int(vid)))
 
-    for p in alias_prob:
-        buf.extend(struct.pack("<f", float(p)))
-
-    for a in alias_index:
-        buf.extend(struct.pack("<I", int(a)))
+    # Interleaved AoS (prob: f32, alias: u32) per slot — matches blob.rs & gen.rs alias_sample_inline.
+    for p, a in zip(alias_prob, alias_index):
+        buf.extend(struct.pack("<fI", float(p), int(a)))
 
     with open(path, "wb") as f:
         f.write(buf)

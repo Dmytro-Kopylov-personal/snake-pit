@@ -21,8 +21,18 @@ pub struct Session {
     pub backoff_hits: u32,
     /// Count of fallback starter restarts (dead end with no backoff available).
     pub starter_restarts: u32,
-    /// Saturating bitmap of the last 32 distinct emitted concept ids (id & 31).
+    /// Fixed sliding window of the last 32 emitted concept IDs for synonym recency gating.
+    pub recent_ring: [u32; 32],
+    /// Write position in `recent_ring`.
+    pub recent_pos: usize,
+    /// Number of valid entries in `recent_ring` (0..=32).
+    pub recent_len: usize,
+    /// Legacy bitmask summary of recent window (kept non-saturating by recomputing from ring).
     pub recent_emissions: u32,
+    /// Next token emission count at which to inject an anchor (0 = uninitialized).
+    pub next_anchor_at: u32,
+    /// Next token emission count at which to inject a hallucination (0 = uninitialized).
+    pub next_hall_at: u32,
     /// Count of synonym swaps applied.
     pub synonym_swaps: u32,
     /// Ring buffer of recently emitted concept IDs for cache LM.
@@ -51,7 +61,12 @@ impl Session {
             hall_cursor,
             backoff_hits: 0,
             starter_restarts: 0,
+            recent_ring: [0u32; 32],
+            recent_pos: 0,
+            recent_len: 0,
             recent_emissions: 0,
+            next_anchor_at: 0,
+            next_hall_at: 0,
             synonym_swaps: 0,
             cache_ring: vec![0u32; ring_cap],
             cache_pos: 0,
@@ -102,6 +117,8 @@ pub struct Model {
     header: Blob,
     /// Packed context (u64) → state_id lookup for the top model.
     context_map: HashMap<u64, u32>,
+    /// ConceptId of the `<BOS>` sentinel token (0 if absent from vocab).
+    bos_id: u32,
     /// ConceptIds that appear after the BOS context, used as last-resort fallback.
     starters: Vec<u32>,
     /// Unigram blend weight (0.0 = disabled).
@@ -157,6 +174,9 @@ impl Model {
             (header.anchors_offset, header.anchors_len),
             (header.hallucinations_offset, header.hallucinations_len),
             (header.backoff_offset, header.backoff_len),
+            (header.class_map_offset, header.class_map_len),
+            (header.class_model_offset, header.class_model_len),
+            (header.synonym_rings_offset, header.synonym_rings_len),
         ];
         for &(off, len) in sections {
             if len == 0 {
@@ -189,12 +209,18 @@ impl Model {
             return Err(Error::InvalidBlob("model has zero states".into()));
         }
 
+        // Find the actual `<BOS>` ConceptId in the frequency-sorted vocabulary.
+        let bos_id = find_token_id(&data, &header, b"<BOS>").unwrap_or(0);
+
         // Build starters: words that appear after the BOS context and have valid edges.
         let order = header.ngram_order;
         let ctx_len = (order - 1) as usize;
         let mut starters: Vec<u32> = Vec::with_capacity(header.vocab_size.min(5000) as usize);
-        let bos_ctx: Vec<u32> = vec![0u32; ctx_len];
+        let bos_ctx: Vec<u32> = vec![bos_id; ctx_len];
         for word_id in 0..header.vocab_size {
+            if word_id == bos_id {
+                continue;
+            }
             let mut ctx = bos_ctx.clone();
             ctx[ctx_len - 1] = word_id;
             if let Some(&sid) = context_map.get(&pack_context(&ctx)) {
@@ -262,6 +288,7 @@ impl Model {
             data,
             header,
             context_map,
+            bos_id,
             starters,
             lambda,
             unigram_base,
@@ -291,6 +318,11 @@ impl Model {
         &self.header
     }
 
+    #[inline]
+    pub fn bos_id(&self) -> u32 {
+        self.bos_id
+    }
+
     /// Set cache LM parameters. Call before generation.
     pub fn set_cache_params(&mut self, lambda: f32, size: u32) {
         self.cache_lambda = lambda.clamp(0.0, 1.0);
@@ -299,6 +331,17 @@ impl Model {
 
     /// Generate tokens into the output buffer. Returns the number of tokens emitted.
     pub fn generate(&self, session: &mut Session, out: &mut Vec<u8>) -> u32 {
+        // Seed a fresh session's context with the actual `<BOS>` id (rather than hardcoded 0).
+        if session.tokens_emitted == 0 && session.context.iter().all(|&c| c == 0) {
+            session.context.fill(self.bos_id);
+        }
+        if session.next_anchor_at == 0 && self.anchor_interval > 0 {
+            session.next_anchor_at = self.anchor_interval;
+        }
+        if session.next_hall_at == 0 && self.hall_interval > 0 {
+            session.next_hall_at = self.hall_interval;
+        }
+
         let max_iter = session.budget.saturating_mul(4).max(1000);
 
         for _ in 0..max_iter {
@@ -306,11 +349,10 @@ impl Model {
                 break;
             }
 
-            // Spice 3: paragraph sandwich. Inject anchor sentence at interval.
+            // Spice 3: paragraph sandwich. Inject anchor sentence at target count.
             if self.anchor_interval > 0
                 && !self.anchors.is_empty()
-                && session.tokens_emitted > 0
-                && session.tokens_emitted % self.anchor_interval == 0
+                && session.tokens_emitted >= session.next_anchor_at
             {
                 let idx = (session.anchor_cursor as usize) % self.anchors.len();
                 session.anchor_cursor = session.anchor_cursor.wrapping_add(1);
@@ -320,14 +362,14 @@ impl Model {
                     }
                     self.emit_token(session, out, concept_id);
                 }
+                session.next_anchor_at = session.tokens_emitted.saturating_add(self.anchor_interval);
                 continue;
             }
 
-            // Spice 4: hallucination engine. Inject claim at interval.
+            // Spice 4: hallucination engine. Inject claim at target count.
             if self.hall_interval > 0
                 && !self.halls.is_empty()
-                && session.tokens_emitted > 0
-                && session.tokens_emitted % self.hall_interval == 0
+                && session.tokens_emitted >= session.next_hall_at
             {
                 let idx = (session.hall_cursor as usize) % self.halls.len();
                 session.hall_cursor = session.hall_cursor.wrapping_add(1);
@@ -337,48 +379,53 @@ impl Model {
                     }
                     self.emit_token(session, out, concept_id);
                 }
+                session.next_hall_at = session.tokens_emitted.saturating_add(self.hall_interval);
                 continue;
             }
 
-            // Resolve state: try top model, backoff chain, then starter fallback.
-            let (edge_offset, alias_base, edge_count) =
-                self.resolve_state(session);
-
-            let draw = session.prng.next_u64();
-            let frac = ((draw >> 32) as f32) / (u32::MAX as f32 + 1.0);
-
-            let next_concept = if self.unigram_top_k > 0 && frac < self.lambda {
-                // Unigram path
-                let alias_base_ug = self.unigram_base + self.unigram_top_k as u64 * 8;
-                let selected = alias_sample_inline(&self.data, alias_base_ug, self.unigram_top_k, draw);
-                let edge_off = self.unigram_base + selected as u64 * 8;
-                read_u32(&self.data, edge_off)
-            } else if self.class_gamma > 0.0 && frac < self.lambda + self.class_gamma {
-                // Class path: sample class from class n-gram, then word from class
-                self.sample_class_path(session)
-            } else {
-                // Word path (normal n-gram with backoff)
-                let selected = alias_sample_inline(&self.data, alias_base, edge_count, draw);
-                let edge_off = edge_offset + selected as u64 * 8;
-                read_u32(&self.data, edge_off)
-            };
-
-            // Cache LM: with probability cache_lambda, draw from recent history.
-            let cached = if self.cache_lambda > 0.0 && session.cache_len > 0 {
-                let draw2 = session.prng.next_u64();
-                let frac2 = ((draw2 >> 32) as f32) / (u32::MAX as f32 + 1.0);
-                if frac2 < self.cache_lambda {
-                    let idx = (draw2 as usize) % session.cache_len;
+            // Cache LM: check BEFORE state/alias lookup so cache hits skip the model hot path.
+            let sampled_concept = if self.cache_lambda > 0.0 && session.cache_len > 0 {
+                let cache_draw = session.prng.next_u64();
+                let cache_frac = ((cache_draw >> 32) as f32) / (u32::MAX as f32 + 1.0);
+                if cache_frac < self.cache_lambda {
+                    let idx = (cache_draw as usize) % session.cache_len;
                     session.cache_hits += 1;
-                    session.cache_ring[idx]
+                    Some(session.cache_ring[idx])
                 } else {
-                    next_concept
+                    None
                 }
             } else {
-                next_concept
+                None
             };
 
-            let final_concept = self.maybe_swap_synonym(session, cached);
+            let next_concept = if let Some(cached) = sampled_concept {
+                cached
+            } else {
+                // Separate PRNG draw for mixture branch vs. alias sampling so upper bits are not correlated.
+                let mode_draw = session.prng.next_u64();
+                let frac = ((mode_draw >> 32) as f32) / (u32::MAX as f32 + 1.0);
+
+                if self.unigram_top_k > 0 && frac < self.lambda {
+                    // Unigram path
+                    let alias_base_ug = self.unigram_base + self.unigram_top_k as u64 * 8;
+                    let sample_draw = session.prng.next_u64();
+                    let selected = alias_sample_inline(&self.data, alias_base_ug, self.unigram_top_k, sample_draw);
+                    let edge_off = self.unigram_base + selected as u64 * 8;
+                    read_u32(&self.data, edge_off)
+                } else if self.class_gamma > 0.0 && frac < self.lambda + self.class_gamma {
+                    // Class path: sample class from class n-gram, then word from class
+                    self.sample_class_path(session)
+                } else {
+                    // Word path (normal n-gram with backoff)
+                    let (edge_offset, alias_base, edge_count) = self.resolve_state(session);
+                    let sample_draw = session.prng.next_u64();
+                    let selected = alias_sample_inline(&self.data, alias_base, edge_count, sample_draw);
+                    let edge_off = edge_offset + selected as u64 * 8;
+                    read_u32(&self.data, edge_off)
+                }
+            };
+
+            let final_concept = self.maybe_swap_synonym(session, next_concept);
             self.emit_token(session, out, final_concept);
         }
 
@@ -428,9 +475,7 @@ impl Model {
         session.starter_restarts += 1;
         let r = session.prng.next_u64();
         let sid = self.starters[(r as usize) % self.starters.len()];
-        for i in 0..ctx_len {
-            session.context[i] = 0;
-        }
+        session.context.fill(self.bos_id);
         session.context[ctx_len - 1] = sid;
 
         // Re-resolve after restart
@@ -459,19 +504,17 @@ impl Model {
         let ctx_len = (self.header.ngram_order - 1) as usize;
         let class_ctx_len = (cm.class_order - 1) as usize;
 
-        // Build class context from word context (most recent words)
-        let class_ctx: Vec<u16> = if class_ctx_len == 0 {
-            vec![]
-        } else {
-            let start = ctx_len.saturating_sub(class_ctx_len);
-            session.context[start..]
-                .iter()
-                .map(|&wid| self.class_map.get(wid as usize).copied().unwrap_or(0))
-                .collect()
-        };
-
-        // Look up class context in class n-gram
-        let key = pack_class_context(&class_ctx);
+        // Build class context from word context on the stack (zero heap allocation).
+        let mut class_ctx_buf = [0u16; 8];
+        let take_len = class_ctx_len.min(ctx_len).min(class_ctx_buf.len());
+        let start = ctx_len.saturating_sub(take_len);
+        for (dst, &wid) in class_ctx_buf[..take_len]
+            .iter_mut()
+            .zip(&session.context[start..])
+        {
+            *dst = self.class_map.get(wid as usize).copied().unwrap_or(0);
+        }
+        let key = pack_class_context(&class_ctx_buf[..take_len]);
         let (class_edge_off, class_alias_base, class_edge_count) =
             if let Some(&sid) = cm.context_map.get(&key) {
                 let base = cm.states_base + sid as u64 * 8;
@@ -521,9 +564,8 @@ impl Model {
         let is_sentinel = token_bytes.is_empty()
             || token_bytes == b"<BOS>"
             || token_bytes == b"<EOS>";
-        let is_continuation = !token_bytes.is_empty() && (token_bytes[0] & 0xC0) == 0x80;
 
-        if !is_sentinel && !is_continuation {
+        if !is_sentinel {
             if session.tokens_emitted > 0 {
                 let first = token_bytes[0];
                 let is_punct = matches!(
@@ -538,7 +580,17 @@ impl Model {
             session.context.rotate_left(1);
             session.context[ctx_len - 1] = concept_id;
             session.tokens_emitted += 1;
-            session.recent_emissions |= 1u32 << (concept_id & 31);
+            // Maintain true 32-token sliding window for synonym recency gating.
+            session.recent_ring[session.recent_pos] = concept_id;
+            session.recent_pos = (session.recent_pos + 1) % session.recent_ring.len();
+            if session.recent_len < session.recent_ring.len() {
+                session.recent_len += 1;
+            }
+            let mut mask = 0u32;
+            for &cid in &session.recent_ring[..session.recent_len] {
+                mask |= 1u32 << (cid & 31);
+            }
+            session.recent_emissions = mask;
             // Push to cache ring buffer.
             if !session.cache_ring.is_empty() {
                 session.cache_ring[session.cache_pos] = concept_id;
@@ -596,7 +648,7 @@ impl Model {
             Some(s) => s,
             None => return concept_id,
         };
-        if session.recent_emissions & (1u32 << (concept_id & 31)) == 0 {
+        if !session.recent_ring[..session.recent_len].contains(&concept_id) {
             return concept_id;
         }
         if concept_id as u64 >= s.num_rings as u64 {
@@ -609,12 +661,13 @@ impl Model {
         if ring_len == 0 {
             return concept_id;
         }
-        let draw = session.prng.next_u64();
-        let frac = ((draw >> 32) as f32) / (u32::MAX as f32 + 1.0);
+        let gate_draw = session.prng.next_u64();
+        let frac = ((gate_draw >> 32) as f32) / (u32::MAX as f32 + 1.0);
         if frac >= s.swap_prob {
             return concept_id;
         }
-        let slot = alias_sample_inline(&self.data, s.alias_base + start as u64 * 8, ring_len, draw);
+        let sample_draw = session.prng.next_u64();
+        let slot = alias_sample_inline(&self.data, s.alias_base + start as u64 * 8, ring_len, sample_draw);
         session.synonym_swaps += 1;
         read_u32(&self.data, s.synonym_ids_base + (start as u64 + slot as u64) * 4)
     }
@@ -637,6 +690,32 @@ impl Model {
             0.0
         }))
     }
+}
+
+/// Find a token string's ConceptId in the blob string table.
+fn find_token_id(data: &[u8], header: &Blob, needle: &[u8]) -> Option<u32> {
+    let st_off = header.string_table_offset;
+    let index_bytes = (header.vocab_size as u64).checked_mul(4)?;
+    if header.string_table_len < index_bytes {
+        return None;
+    }
+    for cid in 0..header.vocab_size {
+        let str_rel_off = read_u32(data, st_off + cid as u64 * 4) as u64;
+        let abs_off = st_off + index_bytes + str_rel_off;
+        let start = abs_off as usize;
+        if start >= data.len() {
+            continue;
+        }
+        let end = data[start..]
+            .iter()
+            .position(|&b| b == 0)
+            .map(|p| start + p)
+            .unwrap_or(data.len());
+        if &data[start..end] == needle {
+            return Some(cid);
+        }
+    }
+    None
 }
 
 /// Inline alias sample with no allocation.
@@ -781,5 +860,209 @@ mod tests {
         model.generate(&mut s1, &mut out1);
         model.generate(&mut s2, &mut out2);
         assert_eq!(out1, out2);
+    }
+
+    fn sample_docs() -> Vec<crate::build::ingest::Document> {
+        vec![
+            crate::build::ingest::tokenize("the quick brown fox jumps over the lazy dog."),
+            crate::build::ingest::tokenize("the lazy dog sleeps beside the quiet river."),
+            crate::build::ingest::tokenize("the brown fox runs across the green meadow."),
+            crate::build::ingest::tokenize("quiet river waters flow through the green valley."),
+        ]
+    }
+
+    #[test]
+    fn model_resolves_actual_bos_id_not_zero() {
+        // Make "the" the most frequent token (ConceptId 0) so <BOS> is NOT id 0.
+        let docs = sample_docs();
+        let models = crate::build::ngram::NgramModel::build_multilevel(&docs, 3, 1.0).unwrap();
+        let top = &models[models.len() - 1];
+        assert_ne!(top.vocab[0], "<BOS>");
+        let aliases = crate::build::alias::build_alias_tables(top);
+        let spice = crate::spice::SpiceTables::default();
+        let blob = crate::blob::build_blob(&models, &aliases, &spice, None, None, 0.0, crate::blob::SynonymInput::None);
+        let model = Model::load(blob).unwrap();
+        assert_eq!(model.lookup_token(model.bos_id()), b"<BOS>");
+        assert_ne!(model.bos_id(), 0);
+    }
+
+    #[test]
+    fn generate_order3_and_order4_with_cache_and_class_smoothing() {
+        let docs = sample_docs();
+        for order in [3u8, 4u8] {
+            let models = crate::build::ngram::NgramModel::build_multilevel(&docs, order, 0.9).unwrap();
+            let top = &models[models.len() - 1];
+            let token_to_id: HashMap<String, u32> = top
+                .vocab
+                .iter()
+                .enumerate()
+                .map(|(i, w)| (w.clone(), i as u32))
+                .collect();
+            let class_map = crate::build::class::assign_classes(top.vocab.len() as u32, 4);
+            let cm = crate::build::class::build_class_model(
+                &docs,
+                &top.vocab,
+                &token_to_id,
+                &class_map,
+                4,
+                2,
+                1.0,
+                &top.vocab_counts,
+            );
+            let aliases = crate::build::alias::build_alias_tables(top);
+            let spice = crate::spice::build_spice_tables(
+                top,
+                0.15,
+                16,
+                &top.vocab,
+                &top.vocab_counts,
+                &docs,
+                2,
+                15,
+                "",
+                0,
+            );
+            let blob = crate::blob::build_blob(
+                &models,
+                &aliases,
+                &spice,
+                Some(&cm),
+                Some(&class_map),
+                0.2,
+                crate::blob::SynonymInput::None,
+            );
+            let mut model = Model::load(blob).unwrap();
+            model.set_cache_params(0.25, 32);
+            let mut session = Session::new(123, 120, order, 32);
+            let mut out = Vec::new();
+            let emitted = model.generate(&mut session, &mut out);
+            assert_eq!(emitted, 120);
+            assert!(session.cache_hits > 0);
+            let text = String::from_utf8(out).unwrap();
+            assert!(!text.is_empty());
+        }
+    }
+
+    #[test]
+    fn precomputed_aos_synonym_rings_and_recency_window() {
+        let docs = sample_docs();
+        let models = crate::build::ngram::NgramModel::build_multilevel(&docs, 2, 1.0).unwrap();
+        let top = &models[models.len() - 1];
+        let num_rings = top.vocab.len() as u32;
+
+        // Build a valid AoS precomputed rings binary (mirrors embed_vocab.py output)
+        // where every vocab word maps to a 2-slot ring with prob < 1.0 so alias index is exercised.
+        let mut raw = Vec::new();
+        raw.extend_from_slice(&1.0f32.to_le_bytes()); // swap_prob = 1.0
+        raw.extend_from_slice(&num_rings.to_le_bytes());
+        raw.extend_from_slice(&0u64.to_le_bytes()); // reserved
+        let mut accum = 0u32;
+        for _ in 0..num_rings {
+            raw.extend_from_slice(&accum.to_le_bytes());
+            accum += 2;
+        }
+        raw.extend_from_slice(&accum.to_le_bytes());
+        // synonym_ids: 2 per ring
+        for i in 0..num_rings {
+            let s0 = (i + 1) % num_rings;
+            let s1 = (i + 2) % num_rings;
+            raw.extend_from_slice(&s0.to_le_bytes());
+            raw.extend_from_slice(&s1.to_le_bytes());
+        }
+        // Interleaved AoS (prob: f32, alias: u32) per slot
+        for _ in 0..num_rings {
+            raw.extend_from_slice(&0.5f32.to_le_bytes());
+            raw.extend_from_slice(&1u32.to_le_bytes());
+            raw.extend_from_slice(&1.0f32.to_le_bytes());
+            raw.extend_from_slice(&0u32.to_le_bytes());
+        }
+
+        let tmp = std::env::temp_dir().join("snakepit_test_aos_rings.bin");
+        std::fs::write(&tmp, &raw).unwrap();
+        let pre = crate::build::synonym::read_rings_file(tmp.to_str().unwrap()).unwrap();
+        let _ = std::fs::remove_file(&tmp);
+
+        let aliases = crate::build::alias::build_alias_tables(top);
+        let spice = crate::spice::SpiceTables::default();
+        let blob = crate::blob::build_blob(
+            &models,
+            &aliases,
+            &spice,
+            None,
+            None,
+            0.0,
+            crate::blob::SynonymInput::Precomputed(&pre),
+        );
+        let model = Model::load(blob).unwrap();
+        let mut session = Session::new(7, 100, 2, 0);
+        let mut out = Vec::new();
+        let emitted = model.generate(&mut session, &mut out);
+        assert_eq!(emitted, 100);
+        assert!(session.synonym_swaps > 0, "expected synonym swaps to fire");
+
+        // Recency window must evict old tokens (not saturate forever).
+        let mut s_win = Session::new(1, 50, 2, 0);
+        let mut dummy = Vec::new();
+        model.emit_token(&mut s_win, &mut dummy, 0);
+        assert!(s_win.recent_ring[..s_win.recent_len].contains(&0));
+        for _ in 0..32 {
+            model.emit_token(&mut s_win, &mut dummy, 1);
+        }
+        assert!(!s_win.recent_ring[..s_win.recent_len].contains(&0));
+    }
+
+    #[test]
+    fn anchors_and_hallucinations_never_skip_each_other() {
+        let docs = sample_docs();
+        let models = crate::build::ngram::NgramModel::build_multilevel(&docs, 2, 1.0).unwrap();
+        let top = &models[models.len() - 1];
+        let aliases = crate::build::alias::build_alias_tables(top);
+        let token_to_id: HashMap<String, u32> = top
+            .vocab
+            .iter()
+            .enumerate()
+            .map(|(i, w)| (w.clone(), i as u32))
+            .collect();
+        let claim: Vec<u32> = ["quiet", "river", "waters"]
+            .iter()
+            .map(|w| token_to_id[*w])
+            .collect();
+        let anchor: Vec<u32> = ["quick", "brown", "fox", "jumps"]
+            .iter()
+            .map(|w| token_to_id[*w])
+            .collect();
+        let spice = crate::spice::SpiceTables {
+            lambda: 0.0,
+            unigram_edges: Vec::new(),
+            unigram_alias: Vec::new(),
+            anchors: vec![anchor],
+            anchor_interval: 10,
+            hallucinations: vec![claim],
+            hall_interval: 12,
+        };
+        let blob = crate::blob::build_blob(&models, &aliases, &spice, None, None, 0.0, crate::blob::SynonymInput::None);
+        let model = Model::load(blob).unwrap();
+        let mut session = Session::new(9, 80, 2, 0);
+        let mut out = Vec::new();
+        let emitted = model.generate(&mut session, &mut out);
+        assert_eq!(emitted, 80);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("quick brown fox jumps"));
+        assert!(text.contains("quiet river waters"));
+    }
+
+    #[test]
+    fn malformed_class_section_does_not_panic() {
+        let docs = sample_docs();
+        let models = crate::build::ngram::NgramModel::build_multilevel(&docs, 2, 1.0).unwrap();
+        let top = &models[models.len() - 1];
+        let aliases = crate::build::alias::build_alias_tables(top);
+        let spice = crate::spice::SpiceTables::default();
+        let mut blob = crate::blob::build_blob(&models, &aliases, &spice, None, None, 0.0, crate::blob::SynonymInput::None);
+        // Corrupt class_map_offset and class_map_len beyond blob size
+        let bad_off = blob.len() as u64 + 100;
+        blob[164..172].copy_from_slice(&bad_off.to_le_bytes());
+        blob[172..180].copy_from_slice(&64u64.to_le_bytes());
+        assert!(Model::load(blob).is_err());
     }
 }

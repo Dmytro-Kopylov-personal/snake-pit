@@ -141,10 +141,11 @@ mod tests {
 
     #[test]
     fn tokenize_unicode_normalization() {
-        // NFC normalization: composed vs decomposed forms
-        let doc = tokenize("café résumé");
+        // NFC normalization: NFD decomposed input must become NFC composed output.
+        let doc = tokenize("cafe\u{0301} re\u{0301}sume\u{0301}");
         let words: Vec<&str> = doc.tokens.iter().map(|s| s.as_str()).collect();
-        // Should have NFC-normalized tokens
-        assert!(words.contains(&"café") || words.contains(&"cafe\u{0301}"));
+        assert!(words.contains(&"café"));
+        assert!(words.contains(&"résumé"));
+        assert!(!words.contains(&"cafe\u{0301}"));
     }
 }

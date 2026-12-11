@@ -244,6 +244,13 @@ fn cmd_build(
         println!("Loading pre-computed synonym rings from {}...", synonym_rings_path);
         precomputed_rings = snakepit_core::build::synonym::read_rings_file(synonym_rings_path)
             .context("failed to read synonym rings")?;
+        if precomputed_rings.num_rings as usize != model.vocab.len() {
+            anyhow::bail!(
+                "synonym rings count ({}) does not match corpus vocabulary size ({}); rebuild rings against the same corpus",
+                precomputed_rings.num_rings,
+                model.vocab.len()
+            );
+        }
         println!(
             "  swap_prob={:.2}, num_rings={}, section {} bytes",
             precomputed_rings.swap_prob,
@@ -452,7 +459,7 @@ fn cmd_inspect(model_path: &str) -> Result<()> {
     if h.class_model_len > 0 {
         println!("  class model:        {} bytes", h.class_model_len);
     }
-    if h.synonym_rings_len > 0 {
+    if (h.flags & snakepit_core::blob::FLAG_SYNONYM_RINGS) != 0 && h.synonym_rings_len > 0 {
         println!("  synonym rings:      {} bytes", h.synonym_rings_len);
         if let Some((non_empty, avg_size)) = model.synonym_stats() {
             println!("    non-empty rings:  {}", non_empty);

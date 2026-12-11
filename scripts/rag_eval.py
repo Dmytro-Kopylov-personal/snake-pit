@@ -10,6 +10,9 @@ Usage:
       --inject 0.10 --out /tmp/rag-eval-wiki10.json
 """
 import argparse, json, os, random, subprocess, sys, time
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 import numpy as np
 import faiss  # must import BEFORE sentence_transformers (OpenMP runtime conflict -> segfault)
 sys.path.insert(0, os.path.dirname(__file__))

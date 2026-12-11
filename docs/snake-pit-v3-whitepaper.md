@@ -168,10 +168,11 @@ validated and copied by Rust):
 [alias_index: u32 × total]   // Walker's alias indices
 ```
 
-Runtime synonym swapping uses a saturating bitmap that triggers swaps when a
-recently emitted word is selected again. Swapped-in synonyms also mark their
-bit, so a word won't be swapped twice in rapid succession. The `Session`
-tracks `synonym_swaps` for observability. See `gen.rs:maybe_swap_synonym()`.
+Runtime synonym swapping uses a 32-token sliding ring (`recent_ring: [u32; 32]`)
+that triggers swaps when a recently emitted word is selected again without
+permanently saturating. Gating and alias sampling use independent PRNG draws,
+and `Session` tracks `synonym_swaps` for observability. See
+`gen.rs:maybe_swap_synonym()`.
 
 ### Cache language model
 
